@@ -47,7 +47,8 @@ function calc(){
   const cashUsd=accts.reduce((s,a)=>s+num(a.cashUsd),0);
   const cash=cashKrw+cashUsd*fxRate();
   const netIn=db.flows.filter(f=>inAcct(f.account)).reduce((s,f)=>s+num(f.net),0);
-  return{hs,buy,evalAmt,pl:evalAmt-buy,rate:buy? (evalAmt-buy)/buy*100:0,netAsset:evalAmt+cash,netIn,cash,cashKrw,cashUsd};
+  const divTotal=db.dividends.filter(d=>inAcct(d.account)).reduce((s,d)=>s+num(d.krw),0);
+  return{hs,buy,evalAmt,pl:evalAmt-buy,rate:buy? (evalAmt-buy)/buy*100:0,netAsset:evalAmt+cash,netIn,cash,cashKrw,cashUsd,divTotal};
 }
 
 function render(){
@@ -71,6 +72,13 @@ function render(){
     </div>
     <details class="weight"><summary>종목 비중 (매수금액 기준)</summary>
       ${sorted.length?sorted.map(h=>`<div class="wrow"><span class="wname">${esc(h.name)}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</span><div class="wbar"><div class="wfill" style="width:${c.buy?h._buy/c.buy*100:0}%;background:${h._color}"></div></div><span class="wpct">${c.buy?(h._buy/c.buy*100).toFixed(1):'0.0'}%</span></div>`).join(''):'<p class="note">보유 종목이 없어요.</p>'}
+    </details>
+    <details class="weight"><summary>순자산 대조 (순자산 − 순입금)</summary>
+      <div class="wrow"><span class="wname">순자산 − 순입금</span><span class="wpct">${sign(c.netAsset-c.netIn)}원</span></div>
+      <div class="wrow"><span class="wname">평가손익</span><span class="wpct">${sign(c.pl)}원</span></div>
+      <div class="wrow"><span class="wname">누적 배당 (기록분)</span><span class="wpct">${sign(c.divTotal)}원</span></div>
+      <div class="wrow"><span class="wname">기타 차이</span><span class="wpct">${sign(c.netAsset-c.netIn-c.pl-c.divTotal)}원</span></div>
+      <p class="note">기타 차이는 실현손익·이자·수수료·세금과, 기록하지 않은 과거 배당·입출금이 섞인 값이에요. 배당·입출금 기록이 쌓일수록 줄어듭니다.</p>
     </details>`;
   renderHold(c,maxBuy);renderDiv();renderFlow();renderTrade();
 }
