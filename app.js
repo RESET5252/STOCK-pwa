@@ -7,6 +7,8 @@ function safeSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function num(v){const n=Number(String(v??'').replace(/[^0-9.\-]/g,''));return isNaN(n)?0:n}
 function fmt(n){return Math.round(n).toLocaleString('ko-KR')}
+// 목표비중: 시트 퍼센트 서식 셀은 0.3 같은 분수로, 일반 숫자 셀은 30처럼 넘어온다. 표시만 % 숫자로 맞추고 원본 값은 그대로 둔다(반영 시 시트 서식 유지).
+function fmtTarget(v){const n=num(v);const p=(n>0&&n<=1)?n*100:n;return String(Math.round(p*100)/100)}
 function won(n){return fmt(n)+'원'}
 function fmtPrice(n,ccy){return ccy==='USD'?Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):fmt(n)}
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
@@ -93,7 +95,7 @@ function renderHold(c,maxBuy){
       <div class="vbar" title="비중"><div class="vfill" style="height:${maxBuy?Math.max(h._buy/maxBuy*100,4):0}%;background:${h._color}"></div></div>
     </div>${open?`<div class="hdetail">
       평균단가 <b>${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}</b> · 매수금액 <b>${won(h._buy)}</b> · 평가금액 <b>${won(h._eval)}</b><br>
-      평가손익 <b class="${h._eval-h._buy>0?'up':h._eval-h._buy<0?'down':''}">${h._eval-h._buy>0?'+':''}${fmt(h._eval-h._buy)}원</b> · 비중 <b>${c.buy?(h._buy/c.buy*100).toFixed(1):'0.0'}%</b>${h.target!==''&&h.target!=null?` · 목표 <b>${num(h.target)}%</b>`:''}
+      평가손익 <b class="${h._eval-h._buy>0?'up':h._eval-h._buy<0?'down':''}">${h._eval-h._buy>0?'+':''}${fmt(h._eval-h._buy)}원</b> · 비중 <b>${c.buy?(h._buy/c.buy*100).toFixed(1):'0.0'}%</b>${h.target!==''&&h.target!=null?` · 목표 <b>${fmtTarget(h.target)}%</b>`:''}
       <div style="margin-top:6px"><button class="mini-btn danger" onclick="event.stopPropagation();sellAll('${esc(h.account)}','${esc(h.name)}',this)">전량 매도</button></div>
     </div>`:''}`;
   }).join('')+'</div>';
