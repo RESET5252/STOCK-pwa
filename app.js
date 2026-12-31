@@ -67,8 +67,9 @@ function render(){
   const c=calc();
   const cls=v=>v>0?'up':v<0?'down':'';
   const sign=v=>(v>0?'+':'')+fmt(v);
-  const sorted=[...c.hs].sort((a,b)=>b._buy-a._buy);
-  const maxPct=c.buy&&sorted.length?sorted[0]._buy/c.buy*100:0;
+  // 종목 비중 목록은 익숙한 보유종목 순서(계좌 잔고 순서, 시트 행 순서)를 따른다.
+  // c.hs는 db.holdings를 계좌로 거른 것이라 원래 순서가 그대로 유지된다.
+  const maxPct=c.buy&&c.hs.length?Math.max(...c.hs.map(h=>h._buy/c.buy*100)):0;
   document.getElementById('summary').innerHTML=`
     <div class="sum-grid">
       <div class="sum-item"><p class="sum-label">총손익</p><p class="sum-value ${cls(c.totalPl)}">${sign(c.totalPl)}원</p></div>
@@ -80,7 +81,7 @@ function render(){
         <p class="sum-sub">원화 ${fmt(c.cashKrw)}${c.cashUsd?` · $${fmtPrice(c.cashUsd,'USD')}`:''}${db.fx?` · 환율 ${fmtPrice(db.fx,'USD')}`:''}</p></div>
     </div>
     <details class="weight"><summary>종목 비중 (매수금액 기준)</summary>
-      ${sorted.length?sorted.map(h=>{const pct=c.buy?h._buy/c.buy*100:0;const target=targetPct(h.target);const scale=barScale(pct,target,maxPct);return `<div class="wrow"><span class="wname">${esc(h.name)}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</span><div class="wbar" title="실제 비중${target!=null?' · 표시선은 목표 비중':''}"><div class="wfill" style="width:${clampPct(pct/scale*100)}%;background:${h._color}"></div>${target!=null?`<span class="wtick" style="left:${clampPct(target/scale*100)}%"></span>`:''}</div><span class="wpct">${pct.toFixed(1)}%</span></div>`}).join('')+'<p class="note weight-note">막대는 실제 비중, 표시선은 목표 비중이에요. 눈금은 목표에 맞춰 조정됩니다.</p>':'<p class="note">보유 종목이 없어요.</p>'}
+      ${c.hs.length?c.hs.map(h=>{const pct=c.buy?h._buy/c.buy*100:0;const target=targetPct(h.target);const scale=barScale(pct,target,maxPct);return `<div class="wrow"><span class="wname">${esc(h.name)}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</span><div class="wbar" title="실제 비중${target!=null?' · 표시선은 목표 비중':''}"><div class="wfill" style="width:${clampPct(pct/scale*100)}%;background:${h._color}"></div>${target!=null?`<span class="wtick" style="left:${clampPct(target/scale*100)}%"></span>`:''}</div><span class="wpct">${pct.toFixed(1)}%</span></div>`}).join('')+'<p class="note weight-note">막대는 실제 비중, 표시선은 목표 비중이에요. 눈금은 목표에 맞춰 조정됩니다.</p>':'<p class="note">보유 종목이 없어요.</p>'}
     </details>
     <details class="weight"><summary>순자산 대조 (순자산 − 순입금)</summary>
       <div class="wrow"><span class="wname">순자산 − 순입금</span><span class="wpct">${sign(c.netAsset-c.netIn)}원</span></div>
