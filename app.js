@@ -11,6 +11,10 @@ function fmt(n){return Math.round(n).toLocaleString('ko-KR')}
 function targetPct(v){if(v==null||v==='')return null;const n=num(v);return (n>0&&n<=1)?n*100:n}
 function fmtTarget(v){const p=targetPct(v);return String(Math.round((p||0)*100)/100)}
 function clampPct(v){return Math.min(100,Math.max(0,v))}
+// 비중 막대 눈금: 전체를 100%로 잡으면 작은 비중이 낮아 보여 목표 초과가 안 드러난다.
+// 목표가 있으면 실제·목표 중 큰 값의 1.2배를 막대 전체로 잡아 표시선이 중간 위쪽에 오게 하고,
+// 목표가 없으면 가장 큰 종목 비중을 전체로 한 상대 표시로 둔다.
+function barScale(pct,target,maxPct){if(target!=null&&target>0)return Math.max(pct,target)*1.2||1;return maxPct>0?maxPct:(pct>0?pct:1)}
 function won(n){return fmt(n)+'원'}
 function fmtPrice(n,ccy){return ccy==='USD'?Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):fmt(n)}
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
@@ -62,6 +66,7 @@ function render(){
   const cls=v=>v>0?'up':v<0?'down':'';
   const sign=v=>(v>0?'+':'')+fmt(v);
   const sorted=[...c.hs].sort((a,b)=>b._buy-a._buy);
+  const maxPct=c.buy&&sorted.length?sorted[0]._buy/c.buy*100:0;
   document.getElementById('summary').innerHTML=`
     <div class="sum-grid">
       <div class="sum-item"><p class="sum-label">평가손익</p><p class="sum-value ${cls(c.pl)}">${sign(c.pl)}원</p></div>
@@ -74,7 +79,7 @@ function render(){
         <p class="sum-sub">원화 ${fmt(c.cashKrw)}${c.cashUsd?` · $${fmtPrice(c.cashUsd,'USD')}`:''}${db.fx?` · 환율 ${fmtPrice(db.fx,'USD')}`:''}</p></div>
     </div>
     <details class="weight"><summary>종목 비중 (매수금액 기준)</summary>
-      ${sorted.length?sorted.map(h=>{const pct=c.buy?h._buy/c.buy*100:0;const target=targetPct(h.target);return `<div class="wrow"><span class="wname">${esc(h.name)}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</span><div class="wbar" title="실제 비중${target!=null?' · 표시선은 목표 비중':''}"><div class="wfill" style="width:${clampPct(pct)}%;background:${h._color}"></div>${target!=null?`<span class="wtick" style="left:${clampPct(target)}%"></span>`:''}</div><span class="wpct">${pct.toFixed(1)}%</span></div>`}).join('')+'<p class="note weight-note">막대는 실제 비중, 표시선은 목표 비중이에요.</p>':'<p class="note">보유 종목이 없어요.</p>'}
+      ${sorted.length?sorted.map(h=>{const pct=c.buy?h._buy/c.buy*100:0;const target=targetPct(h.target);const scale=barScale(pct,target,maxPct);return `<div class="wrow"><span class="wname">${esc(h.name)}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</span><div class="wbar" title="실제 비중${target!=null?' · 표시선은 목표 비중':''}"><div class="wfill" style="width:${clampPct(pct/scale*100)}%;background:${h._color}"></div>${target!=null?`<span class="wtick" style="left:${clampPct(target/scale*100)}%"></span>`:''}</div><span class="wpct">${pct.toFixed(1)}%</span></div>`}).join('')+'<p class="note weight-note">막대는 실제 비중, 표시선은 목표 비중이에요. 눈금은 목표에 맞춰 조정됩니다.</p>':'<p class="note">보유 종목이 없어요.</p>'}
     </details>
     <details class="weight"><summary>순자산 대조 (순자산 − 순입금)</summary>
       <div class="wrow"><span class="wname">순자산 − 순입금</span><span class="wpct">${sign(c.netAsset-c.netIn)}원</span></div>
@@ -95,17 +100,19 @@ function renderHold(c){
   visibleHoldKeys=c.hs.map(h=>h.account+'|'+h.name);
   if(!c.hs.length){el.innerHTML='<div class="card empty">보유 종목이 없어요.<br>동기화에서 시트를 불러오거나 시트에 입력해 주세요.</div>';return}
   const allOpen=visibleHoldKeys.every(k=>expanded.has(k));
+  const maxPct=c.buy?Math.max(...c.hs.map(h=>h._buy/c.buy*100)):0;
   el.innerHTML=`<div class="hold-tools"><button class="toggle-all-btn" onclick="toggleAllDetails()" aria-expanded="${allOpen}">${allOpen?'전체 상세 접기':'전체 상세 펼치기'}</button></div><div class="card">`+c.hs.map((h,i)=>{
     const ret=num(h.avgPrice)?(num(h.price)-num(h.avgPrice))/num(h.avgPrice)*100:0;
     const key=h.account+'|'+h.name;
     const open=expanded.has(key);
     const pct=c.buy?h._buy/c.buy*100:0;
     const target=targetPct(h.target);
+    const scale=barScale(pct,target,maxPct);
     return `<div class="hrow" onclick="toggleDetail('${esc(key)}')">
       <div class="hmain"><div class="hname">${esc(h.name)}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</div>
       <div class="hsub">현재가 ${fmtPrice(num(h.price),h.currency)}${h.currency==='USD'?'$':'원'} · ${fmt(num(h.qty))}주</div></div>
       <div class="hret ${ret>0?'up':ret<0?'down':''}">${ret>0?'+':''}${ret.toFixed(2)}%</div>
-      <div class="vbar" title="실제 비중${target!=null?' · 표시선은 목표 비중':''}" aria-label="실제 비중 막대${target!=null?', 표시선은 목표 비중':''}"><div class="vfill" style="height:${clampPct(pct)}%;background:${h._color}"></div>${target!=null?`<span class="vtick" style="bottom:${clampPct(target)}%"></span>`:''}</div>
+      <div class="vbar" title="실제 비중${target!=null?' · 표시선은 목표 비중':''}" aria-label="실제 비중 막대${target!=null?', 표시선은 목표 비중':''}"><div class="vfill" style="height:${clampPct(pct/scale*100)}%;background:${h._color}"></div>${target!=null?`<span class="vtick" style="bottom:${clampPct(target/scale*100)}%"></span>`:''}</div>
     </div>${open?`<div class="hdetail">
       평균단가 <b>${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}</b> · 매수금액 <b>${won(h._buy)}</b> · 평가금액 <b>${won(h._eval)}</b><br>
       평가손익 <b class="${h._eval-h._buy>0?'up':h._eval-h._buy<0?'down':''}">${h._eval-h._buy>0?'+':''}${fmt(h._eval-h._buy)}원</b> · 비중 <b>${pct.toFixed(1)}%</b>${h.target!==''&&h.target!=null?` · 목표 <b>${fmtTarget(h.target)}%</b>`:''}
