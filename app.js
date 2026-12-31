@@ -1,7 +1,7 @@
 'use strict';
 const KEY_DATA='st_data_v1',KEY_URL='st_script_url',KEY_READY='st_sync_ready',KEY_DIRTY='st_sync_dirty',KEY_SYNC_AT='st_sync_at',KEY_ACCT='st_account';
 let db={fx:0,accounts:[],holdings:[],dividends:[],flows:[],trades:[]};
-let account=safeGet(KEY_ACCT)||'전체', tab='hold', divYear=null, expanded=new Set();
+let account=safeGet(KEY_ACCT)||'전체', tab='hold', divYear=null, expanded=new Set(), visibleHoldKeys=[];
 function safeGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function safeSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -79,8 +79,10 @@ function setTab(t){tab=t;document.querySelectorAll('.tab').forEach(b=>b.classLis
 
 function renderHold(c,maxBuy){
   const el=document.getElementById('viewHold');
+  visibleHoldKeys=c.hs.map(h=>h.account+'|'+h.name);
   if(!c.hs.length){el.innerHTML='<div class="card empty">보유 종목이 없어요.<br>동기화에서 시트를 불러오거나 시트에 입력해 주세요.</div>';return}
-  el.innerHTML='<div class="card">'+c.hs.map((h,i)=>{
+  const allOpen=visibleHoldKeys.every(k=>expanded.has(k));
+  el.innerHTML=`<div class="hold-tools"><button class="toggle-all-btn" onclick="toggleAllDetails()" aria-expanded="${allOpen}">${allOpen?'전체 상세 접기':'전체 상세 펼치기'}</button></div><div class="card">`+c.hs.map((h,i)=>{
     const ret=num(h.avgPrice)?(num(h.price)-num(h.avgPrice))/num(h.avgPrice)*100:0;
     const key=h.account+'|'+h.name;
     const open=expanded.has(key);
@@ -97,13 +99,19 @@ function renderHold(c,maxBuy){
   }).join('')+'</div>';
 }
 function toggleDetail(k){expanded.has(k)?expanded.delete(k):expanded.add(k);render()}
+function toggleAllDetails(){
+  if(!visibleHoldKeys.length)return;
+  const allOpen=visibleHoldKeys.every(k=>expanded.has(k));
+  visibleHoldKeys.forEach(k=>allOpen?expanded.delete(k):expanded.add(k));
+  render();
+}
 function sellAll(acct,name,btn){
   if(btn.dataset.armed!=='1'){btn.dataset.armed='1';btn.textContent='정말 전량 매도?';setTimeout(()=>{btn.dataset.armed='';btn.textContent='전량 매도'},3500);return}
   const i=db.holdings.findIndex(h=>h.account===acct&&h.name===name);if(i<0)return;
   const h=db.holdings[i];
   const a=db.accounts.find(x=>x.name===acct);
   if(a){const amt=num(h.price)*num(h.qty);if(h.currency==='USD')a.cashUsd=num(a.cashUsd)+amt;else a.cashKrw=num(a.cashKrw)+amt}
-  db.holdings.splice(i,1);save();render();
+  db.holdings.splice(i,1);expanded.delete(acct+'|'+name);save();render();
 }
 
 function renderDiv(){
