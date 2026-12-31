@@ -10,9 +10,23 @@ function fmt(n){return Math.round(n).toLocaleString('ko-KR')}
 function won(n){return fmt(n)+'원'}
 function fmtPrice(n,ccy){return ccy==='USD'?Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):fmt(n)}
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
-function normDate(v){const s=String(v??'').trim();const m=s.match(/(\d{4})[-./]\s*(\d{1,2})[-./]\s*(\d{1,2})/);if(m)return m[1]+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[3]).padStart(2,'0');const d=new Date(s);if(!isNaN(d))return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');return s.slice(0,10)}
+function serialDate(n){const d=new Date(Date.UTC(1899,11,30)+Math.floor(n)*86400000);return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0')}
+function normDate(v){
+  if(v==null||v==='')return'';
+  // 시트 날짜 셀이 숫자(엑셀/시트 일련번호)로 넘어온 경우: 46023=2026-01-01
+  if(typeof v==='number'&&v>=20000&&v<=80000)return serialDate(v);
+  const s=String(v).trim().replace(/,/g,'');
+  const m=s.match(/(\d{4})[-./]\s*(\d{1,2})[-./]\s*(\d{1,2})/);
+  if(m&&+m[2]>=1&&+m[2]<=12&&+m[3]>=1&&+m[3]<=31)return m[1]+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[3]).padStart(2,'0');
+  if(/^\d{8}$/.test(s))return s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8);
+  if(/^\d{4,6}(\.\d+)?$/.test(s)){const n=Number(s);if(n>=20000&&n<=80000)return serialDate(n)}
+  const d=new Date(s);
+  if(!isNaN(d)&&d.getFullYear()>=1900&&d.getFullYear()<=2200)return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  return s.slice(0,10);
+}
+function normalizeDates(){['dividends','flows','trades'].forEach(k=>(db[k]||[]).forEach(r=>{if(r&&r.date!=null)r.date=normDate(r.date)}))}
 function toggleTheme(){const d=document.documentElement.classList.toggle('dark');safeSet('st_theme',d?'dark':'light')}
-function load(){try{const d=JSON.parse(safeGet(KEY_DATA)||'null');if(d&&Array.isArray(d.accounts))db=d}catch(e){}}
+function load(){try{const d=JSON.parse(safeGet(KEY_DATA)||'null');if(d&&Array.isArray(d.accounts)){db=d;normalizeDates()}}catch(e){}}
 let suppressAuto=false;
 function save(){safeSet(KEY_DATA,JSON.stringify(db));if(!suppressAuto)markDirty()}
 function acctNames(){return db.accounts.map(a=>a.name).filter(Boolean)}
@@ -296,6 +310,7 @@ async function pullSheet(auto){
     const lastAt=safeGet(KEY_SYNC_AT)||'';
     if(auto&&data.updatedAt&&lastAt&&data.updatedAt<=lastAt&&db.accounts.length){refreshSyncState();return}
     db={fx:num(data.fx),accounts:data.accounts,holdings:data.holdings||[],dividends:data.dividends||[],flows:data.flows||[],trades:data.trades||[]};
+    normalizeDates();
     suppressAuto=true;save();suppressAuto=false;
     safeSet(KEY_READY,'1');safeSet(KEY_DIRTY,'0');safeSet(KEY_SYNC_AT,data.updatedAt||new Date().toISOString());
     render();refreshSyncState();if(!auto)closeSync();
@@ -334,7 +349,11 @@ function copyScriptCode(){
 }
 const SCRIPT_CODE = `// 증권 계좌 앱 동기화 (stock 시트용)
 function sh_(name){return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name)}
-function fmtDate_(v){return v instanceof Date?Utilities.formatDate(v,'Asia/Seoul','yyyy-MM-dd'):String(v||'')}
+function fmtDate_(v){
+  if(v instanceof Date)return Utilities.formatDate(v,'Asia/Seoul','yyyy-MM-dd');
+  if(typeof v==='number'&&v>=20000&&v<=80000)return Utilities.formatDate(new Date(Date.UTC(1899,11,30)+Math.floor(v)*86400000),'UTC','yyyy-MM-dd');
+  return String(v||'');
+}
 function rows_(name,cols){
   const sh=sh_(name);if(!sh)return[];
   const last=sh.getLastRow();if(last<3)return[];
