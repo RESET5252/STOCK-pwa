@@ -10,6 +10,18 @@ function num(v){const n=Number(String(v??'').replace(/[^0-9.\-]/g,''));return is
 function fmt(n){return Math.round(n).toLocaleString('ko-KR')}
 // 월별 표는 칸이 좁아 만원 단위로 줄인다. 작은 금액은 소수 한 자리까지 보여 0으로 사라지지 않게 한다.
 function manFmt(v){const m=v/10000;if(!m)return'-';const a=Math.abs(m);const t=a>=100?fmt(Math.round(m)):a>=10?m.toFixed(1).replace(/\.0$/,''):m.toFixed(1);return t}
+// 달러 계좌 배당은 환산 만원이 아니라 달러 원금액으로 본다. 칸이 좁아 큰 금액은 소수를 줄인다.
+function usdFmt(v){if(!v)return'-';const a=Math.abs(v);if(a>=10000)return fmt(Math.round(v));if(a>=1000)return Number(v).toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});return Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}
+// 앱은 설정 탭 통화 열을 받지 않으므로 보유종목 통화, 없으면 배당 통화로 계좌 통화를 판단한다.
+// 사용자는 계좌에 국내·해외를 혼용하지 않아 한쪽으로만 판단해도 된다.
+function accountCurrency(name){
+  const hs=db.holdings.filter(h=>h.account===name);
+  if(hs.length&&hs.every(h=>h.currency==='USD'))return'USD';
+  if(hs.length&&hs.every(h=>h.currency!=='USD'))return'KRW';
+  const ds=db.dividends.filter(d=>d.account===name);
+  if(ds.length&&ds.every(d=>d.currency==='USD'))return'USD';
+  return'KRW';
+}
 // 목표비중: 시트 퍼센트 서식 셀은 0.3 같은 분수로, 일반 숫자 셀은 30처럼 넘어온다. 표시만 % 숫자로 맞추고 원본 값은 그대로 둔다(반영 시 시트 서식 유지).
 function targetPct(v){if(v==null||v==='')return null;const n=num(v);return (n>0&&n<=1)?n*100:n}
 function fmtTarget(v){const p=targetPct(v);return String(Math.round((p||0)*100)/100)}
@@ -190,11 +202,15 @@ function renderDiv(){
   const years=[...new Set(rows.map(d=>normDate(d.date).slice(0,4)).filter(y=>/^\d{4}$/.test(y)))].sort((a,b)=>b-a);
   if(!years.length){el.innerHTML='<div class="card empty">배당 기록이 없어요.</div>';return}
   if(!divYear||!years.includes(divYear)){const cur=String(new Date().getFullYear());divYear=years.includes(cur)?cur:years[0]}
+  // 달러 계좌를 골랐으면 달러 원금액, 전체·원화 계좌는 환산 만원 단위.
+  const usdView=account!=='전체'&&accountCurrency(account)==='USD';
+  const divFmt=usdView?usdFmt:manFmt;
   const map={};
   rows.filter(d=>normDate(d.date).startsWith(divYear)).forEach(d=>{
     const k=(account==='전체'?d.account+' · ':'')+d.name;
     map[k]=map[k]||{account:d.account,name:d.name,months:Array(12).fill(0),total:0};
-    const m=+normDate(d.date).slice(5,7)-1;const amt=num(d.krw);
+    const m=+normDate(d.date).slice(5,7)-1;
+    const amt=usdView?(d.currency==='USD'?num(d.amount):num(d.krw)/fxRate()):num(d.krw);
     if(m>=0&&m<12)map[k].months[m]+=amt;map[k].total+=amt;
   });
   // 배당 종목 순서는 익숙한 보유종목 목록 순서(시트 행 순서)를 따른다.
@@ -212,13 +228,13 @@ function renderDiv(){
   const totM=Array(12).fill(0);let tot=0;
   keys.forEach(k=>{map[k].months.forEach((v,i)=>totM[i]+=v);tot+=map[k].total});
   const curY=String(new Date().getFullYear()),curM=new Date().getMonth();
-  const cell=(v,i)=>`<td class="${v?'cell-on':'cell-empty'}${divYear===curY&&i===curM?' cur-month':''}">${manFmt(v)}</td>`;
+  const cell=(v,i)=>`<td class="${v?'cell-on':'cell-empty'}${divYear===curY&&i===curM?' cur-month':''}">${divFmt(v)}</td>`;
   el.innerHTML=`<div class="card">
     <div class="year-chips">${years.map(y=>`<button class="chip ${y===divYear?'active':''}" onclick="setDivYear('${y}')">${y}년</button>`).join('')}</div>
-    <p class="sec-title">${divYear}년 종목별 월 배당 (만원)</p>
+    <p class="sec-title">${divYear}년 종목별 월 배당 (${usdView?'달러':'만원'})</p>
     <div class="tbl-wrap"><table class="div-table"><tr><th>종목</th><th>연간</th>${Array.from({length:12},(_,i)=>`<th class="${divYear===curY&&i===curM?'cur-month':''}">${i+1}월</th>`).join('')}</tr>
-    ${keys.map(k=>`<tr><td title="${esc(k)}">${esc(k)}</td><td class="cell-total">${manFmt(map[k].total)}</td>${map[k].months.map(cell).join('')}</tr>`).join('')}
-    <tr class="total-row"><td>합계</td><td class="cell-total">${manFmt(tot)}</td>${totM.map(cell).join('')}</tr>
+    ${keys.map(k=>`<tr><td title="${esc(k)}">${esc(k)}</td><td class="cell-total">${divFmt(map[k].total)}</td>${map[k].months.map(cell).join('')}</tr>`).join('')}
+    <tr class="total-row"><td>합계</td><td class="cell-total">${divFmt(tot)}</td>${totM.map(cell).join('')}</tr>
     </table></div></div>`;
 }
 
