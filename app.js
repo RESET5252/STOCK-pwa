@@ -69,9 +69,8 @@ function render(){
   const maxPct=c.buy&&sorted.length?sorted[0]._buy/c.buy*100:0;
   document.getElementById('summary').innerHTML=`
     <div class="sum-grid">
-      <div class="sum-item"><p class="sum-label">평가손익</p><p class="sum-value ${cls(c.pl)}">${sign(c.pl)}원</p></div>
-      <div class="sum-item"><p class="sum-label">평가수익률</p><p class="sum-value ${cls(c.rate)}">${c.rate>0?'+':''}${c.rate.toFixed(2)}%</p>
-        <p class="sum-sub">총수익률 <span class="${cls(c.totalPl)}">${c.totalRate==null?'-':(c.totalRate>0?'+':'')+c.totalRate.toFixed(2)+'%'}</span> · 총손익 <span class="${cls(c.totalPl)}">${sign(c.totalPl)}원</span></p></div>
+      <div class="sum-item"><p class="sum-label">총손익</p><p class="sum-value ${cls(c.totalPl)}">${sign(c.totalPl)}원</p></div>
+      <div class="sum-item"><p class="sum-label">총수익률</p><p class="sum-value ${cls(c.totalPl)}">${c.totalRate==null?'-':(c.totalRate>0?'+':'')+c.totalRate.toFixed(2)+'%'}</p></div>
       <div class="sum-item"><p class="sum-label">순자산총액</p><p class="sum-value">${won(c.netAsset)}</p></div>
       <div class="sum-item"><p class="sum-label">순입금액</p><p class="sum-value">${won(c.netIn)}</p></div>
       <div class="sum-item"><p class="sum-label">총매입금액</p><p class="sum-value">${won(c.buy)}</p></div>
