@@ -7,6 +7,8 @@ function safeSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function num(v){const n=Number(String(v??'').replace(/[^0-9.\-]/g,''));return isNaN(n)?0:n}
 function fmt(n){return Math.round(n).toLocaleString('ko-KR')}
+// 월별 표는 칸이 좁아 만원 단위로 줄인다. 작은 금액은 소수 한 자리까지 보여 0으로 사라지지 않게 한다.
+function manFmt(v){const m=v/10000;if(!m)return'-';const a=Math.abs(m);const t=a>=100?fmt(Math.round(m)):a>=10?m.toFixed(1).replace(/\.0$/,''):m.toFixed(1);return t}
 // 목표비중: 시트 퍼센트 서식 셀은 0.3 같은 분수로, 일반 숫자 셀은 30처럼 넘어온다. 표시만 % 숫자로 맞추고 원본 값은 그대로 둔다(반영 시 시트 서식 유지).
 function targetPct(v){if(v==null||v==='')return null;const n=num(v);return (n>0&&n<=1)?n*100:n}
 function fmtTarget(v){const p=targetPct(v);return String(Math.round((p||0)*100)/100)}
@@ -151,13 +153,14 @@ function renderDiv(){
   const keys=Object.keys(map).sort((a,b)=>map[b].total-map[a].total);
   const totM=Array(12).fill(0);let tot=0;
   keys.forEach(k=>{map[k].months.forEach((v,i)=>totM[i]+=v);tot+=map[k].total});
-  const cell=v=>v?fmt(v):'-';
+  const curY=String(new Date().getFullYear()),curM=new Date().getMonth();
+  const cell=(v,i)=>`<td class="${v?'cell-on':'cell-empty'}${divYear===curY&&i===curM?' cur-month':''}">${manFmt(v)}</td>`;
   el.innerHTML=`<div class="card">
     <div class="year-chips">${years.map(y=>`<button class="chip ${y===divYear?'active':''}" onclick="setDivYear('${y}')">${y}년</button>`).join('')}</div>
-    <p class="sec-title">${divYear}년 종목별 월 배당 (원)</p>
-    <div class="tbl-wrap"><table><tr><th>종목</th><th>연간</th>${Array.from({length:12},(_,i)=>`<th>${i+1}월</th>`).join('')}</tr>
-    ${keys.map(k=>`<tr><td>${esc(k)}</td><td><b>${fmt(map[k].total)}</b></td>${map[k].months.map(v=>`<td>${cell(v)}</td>`).join('')}</tr>`).join('')}
-    <tr><td>합계</td><td><b>${fmt(tot)}</b></td>${totM.map(v=>`<td><b>${cell(v)}</b></td>`).join('')}</tr>
+    <p class="sec-title">${divYear}년 종목별 월 배당 (만원)</p>
+    <div class="tbl-wrap"><table class="div-table"><tr><th>종목</th><th>연간</th>${Array.from({length:12},(_,i)=>`<th class="${divYear===curY&&i===curM?'cur-month':''}">${i+1}월</th>`).join('')}</tr>
+    ${keys.map(k=>`<tr><td title="${esc(k)}">${esc(k)}</td><td class="cell-total">${manFmt(map[k].total)}</td>${map[k].months.map(cell).join('')}</tr>`).join('')}
+    <tr class="total-row"><td>합계</td><td class="cell-total">${manFmt(tot)}</td>${totM.map(cell).join('')}</tr>
     </table></div></div>`;
 }
 
@@ -180,14 +183,14 @@ function renderFlow(){
   const ys=Object.keys(years).sort().reverse();
   let cum=0;const cumByYear={};
   [...ys].reverse().forEach(y=>{cum+=years[y].dep.reduce((a,b)=>a+b,0)-years[y].wd.reduce((a,b)=>a+b,0);cumByYear[y]=cum});
-  const man=v=>v?fmt(Math.round(v/10000)):'-';
+  const curY=String(new Date().getFullYear()),curM=new Date().getMonth();
   el.innerHTML=`<div class="card"><p class="sec-title">연도별 월 입출금 (만원)</p>
-    <div class="tbl-wrap"><table><tr><th>연도</th><th>순입금</th><th>누적</th>${Array.from({length:12},(_,i)=>`<th>${i+1}월</th>`).join('')}</tr>
+    <div class="tbl-wrap"><table class="flow-table"><tr><th>연도</th><th>순입금</th><th>누적</th>${Array.from({length:12},(_,i)=>`<th class="${i===curM?'cur-month':''}">${i+1}월</th>`).join('')}</tr>
     ${ys.map(y=>{const d=years[y].dep.reduce((a,b)=>a+b,0),w=years[y].wd.reduce((a,b)=>a+b,0);
-      return `<tr><td>${y}</td><td><b>${fmt(d-w)}</b></td><td>${fmt(cumByYear[y])}</td>${years[y].dep.map((v,i)=>`<td>${man(v)}${years[y].wd[i]?`<br><span class="down">-${man(years[y].wd[i])}</span>`:''}</td>`).join('')}</tr>`}).join('')}
-    </table></div></div>
+      return `<tr class="${y===curY?'current-year':''}"><td>${y}</td><td class="cell-total">${manFmt(d-w)}</td><td class="cell-cum">${manFmt(cumByYear[y])}</td>${years[y].dep.map((v,i)=>{const wd=years[y].wd[i];return `<td class="${v||wd?'cell-on':'cell-empty'}${y===curY&&i===curM?' cur-month':''}">${v?manFmt(v):wd?'':'-'}${wd?`${v?'<br>':''}<span class="down">-${manFmt(wd)}</span>`:''}</td>`}).join('')}</tr>`}).join('')}
+    </table></div><p class="note tbl-note">입금은 위 숫자, 출금은 아래 파란 숫자예요.</p></div>
     <div class="card"><p class="sec-title">전체 내역</p>
-    ${rows.map(f=>`<div class="list-row"><div>${account==='전체'?`<div>${esc(f.account)}</div><div class="list-sub">${esc(normDate(f.date))}</div>`:`<div>${esc(normDate(f.date))}</div>`}${f.memo?`<div class="flow-memo">${esc(f.memo)}</div>`:''}</div>
+    ${rows.map(f=>`<div class="list-row"><div class="list-main">${account==='전체'?`<div>${esc(f.account)}</div><div class="list-sub">${esc(normDate(f.date))}</div>`:`<div>${esc(normDate(f.date))}</div>`}${f.memo?`<div class="flow-memo">${esc(f.memo)}</div>`:''}</div>
       <div class="amount ${num(f.net)>=0?'up':'down'}">${num(f.net)>=0?'+':''}${fmt(num(f.net))}원
       ${num(f.dep)&&num(f.wd)?`<div class="list-sub">입금 ${fmt(num(f.dep))} · 출금 ${fmt(num(f.wd))}</div>`:''}</div></div>`).join('')}
     </div>`;
