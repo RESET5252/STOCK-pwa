@@ -187,7 +187,7 @@ function renderFlow(){
       return `<tr><td>${y}</td><td><b>${fmt(d-w)}</b></td><td>${fmt(cumByYear[y])}</td>${years[y].dep.map((v,i)=>`<td>${man(v)}${years[y].wd[i]?`<br><span class="down">-${man(years[y].wd[i])}</span>`:''}</td>`).join('')}</tr>`}).join('')}
     </table></div></div>
     <div class="card"><p class="sec-title">전체 내역</p>
-    ${rows.map(f=>`<div class="list-row"><div><div>${esc(f.account)}</div><div class="list-sub">${esc(normDate(f.date))}</div>${f.memo?`<div class="flow-memo">${esc(f.memo)}</div>`:''}</div>
+    ${rows.map(f=>`<div class="list-row"><div>${account==='전체'?`<div>${esc(f.account)}</div><div class="list-sub">${esc(normDate(f.date))}</div>`:`<div>${esc(normDate(f.date))}</div>`}${f.memo?`<div class="flow-memo">${esc(f.memo)}</div>`:''}</div>
       <div class="amount ${num(f.net)>=0?'up':'down'}">${num(f.net)>=0?'+':''}${fmt(num(f.net))}원
       ${num(f.dep)&&num(f.wd)?`<div class="list-sub">입금 ${fmt(num(f.dep))} · 출금 ${fmt(num(f.wd))}</div>`:''}</div></div>`).join('')}
     </div>`;
@@ -211,9 +211,9 @@ function renderTrade(){
   el.innerHTML=`${rkeys.length?`<div class="card"><p class="sec-title">실현손익 (이동평균법)</p>
     <div class="list-row"><div><b>합계</b></div><div class="amount ${rTotal>0?'up':rTotal<0?'down':''}"><b>${rTotal>0?'+':''}${fmt(rTotal)}원</b></div></div>
     ${rkeys.map(k=>{const[a,n,ccy]=k.split('|');const v=toKrw(realized[k],ccy);
-      return `<div class="list-row"><div>${esc(n)}<div class="list-sub">${esc(a)}</div></div><div class="amount ${v>0?'up':v<0?'down':''}">${v>0?'+':''}${fmt(v)}원</div></div>`}).join('')}</div>`:''}
+      return `<div class="list-row"><div>${esc(n)}${account==='전체'?`<div class="list-sub">${esc(a)}</div>`:''}</div><div class="amount ${v>0?'up':v<0?'down':''}">${v>0?'+':''}${fmt(v)}원</div></div>`}).join('')}</div>`:''}
     <div class="card"><p class="sec-title">매매 내역</p>
-    ${rows.slice(0,100).map(t=>`<div class="list-row"><div><div>${esc(t.name)} <span class="list-sub">${esc(t.account)}</span></div>
+    ${rows.slice(0,100).map(t=>`<div class="list-row"><div><div>${esc(t.name)}${account==='전체'?` <span class="list-sub">${esc(t.account)}</span>`:''}</div>
       <div class="list-sub">${esc(normDate(t.date))} · ${esc(t.type)} ${fmt(num(t.qty))}주 × ${fmtPrice(num(t.price),t.currency)}${t.currency==='USD'?'$':'원'}${t.memo?` · ${esc(t.memo)}`:''}</div></div>
       <div class="amount">${fmt(toKrw(num(t.qty)*num(t.price),t.currency))}원</div></div>`).join('')}
     ${rows.length>100?`<p class="note">최근 100건만 표시합니다. 전체 ${rows.length}건</p>`:''}</div>`;
@@ -380,7 +380,7 @@ function copyScriptCode(){
   const code=SCRIPT_CODE;
   navigator.clipboard.writeText(code).then(()=>setStatus('Apps Script 코드를 복사했어요. stock 시트 > 확장 프로그램 > Apps Script에 붙여넣으세요.'));
 }
-const SCRIPT_CODE = `// 증권 계좌 앱 동기화 (stock 시트용)
+const SCRIPT_CODE = `// STOCK 앱 동기화 (stock 시트용)
 function sh_(name){return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name)}
 function fmtDate_(v){
   if(v instanceof Date)return Utilities.formatDate(v,'Asia/Seoul','yyyy-MM-dd');
