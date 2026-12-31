@@ -31,7 +31,13 @@ details.weight summary{font-size:12px;font-weight:800;color:var(--accent);cursor
 .wfill{height:100%;background:var(--accent);border-radius:5px}
 .wtick{position:absolute;top:-3px;bottom:-3px;width:4px;border-radius:2px;background:var(--text);box-shadow:0 0 0 1.5px var(--card);transform:translateX(-50%);z-index:2;pointer-events:none}
 .weight-note{margin:8px 0 0}
-.wpct{width:52px;text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+.wpct{min-width:52px;text-align:right;font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap;flex-shrink:0}
+.target-sum{padding-bottom:8px;border-bottom:1px dashed var(--border)}
+.target-sum .wname{width:auto;flex:1}
+.target-ok{color:var(--accent)}
+.target-off{color:var(--up)}
+details.recon .wname{width:auto;flex:1;min-width:0}
+details.recon .wpct{width:auto}
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}
 .tab{padding:9px 0;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--muted);font-weight:800;font-size:13px;cursor:pointer}
 .tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}

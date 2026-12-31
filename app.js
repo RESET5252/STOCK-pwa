@@ -70,6 +70,11 @@ function render(){
   // 종목 비중 목록은 익숙한 보유종목 순서(계좌 잔고 순서, 시트 행 순서)를 따른다.
   // c.hs는 db.holdings를 계좌로 거른 것이라 원래 순서가 그대로 유지된다.
   const maxPct=c.buy&&c.hs.length?Math.max(...c.hs.map(h=>h._buy/c.buy*100)):0;
+  // 목표 비중 합계: 계좌별로 100%인지 바로 보이게 한다. 전체 보기에서는 계좌마다 나눠 표시한다.
+  const targetByAcct=new Map();
+  c.hs.forEach(h=>{const t=targetPct(h.target);if(!targetByAcct.has(h.account))targetByAcct.set(h.account,{sum:0,missing:0});const g=targetByAcct.get(h.account);if(t==null)g.missing++;else g.sum+=t});
+  const targetSumLine=(label,g)=>{const diff=g.sum-100;const ok=Math.abs(diff)<0.05;return `<div class="wrow target-sum"><span class="wname">${esc(label)} 목표 합계</span><span class="wpct ${ok?'target-ok':'target-off'}">${g.sum.toFixed(1)}%${ok?' ✓':' ('+(diff>0?'+':'')+diff.toFixed(1)+'%p)'}${g.missing?` · 목표 없음 ${g.missing}종목`:''}</span></div>`};
+  const targetSumHtml=c.hs.length?(account==='전체'?[...targetByAcct.entries()].map(([name,g])=>targetSumLine(name,g)).join(''):targetSumLine(account,targetByAcct.get(account)||{sum:0,missing:0})):'';
   document.getElementById('summary').innerHTML=`
     <div class="sum-grid">
       <div class="sum-item"><p class="sum-label">총손익</p><p class="sum-value ${cls(c.totalPl)}">${sign(c.totalPl)}원</p></div>
@@ -81,14 +86,15 @@ function render(){
         <p class="sum-sub">원화 ${fmt(c.cashKrw)}${c.cashUsd?` · $${fmtPrice(c.cashUsd,'USD')}`:''}${db.fx?` · 환율 ${fmtPrice(db.fx,'USD')}`:''}</p></div>
     </div>
     <details class="weight"><summary>종목 비중 (매수금액 기준)</summary>
+      ${targetSumHtml}
       ${c.hs.length?c.hs.map(h=>{const pct=c.buy?h._buy/c.buy*100:0;const target=targetPct(h.target);const scale=barScale(pct,target,maxPct);return `<div class="wrow"><span class="wname">${esc(h.name)}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</span><div class="wbar" title="실제 비중${target!=null?' · 표시선은 목표 비중':''}"><div class="wfill" style="width:${clampPct(pct/scale*100)}%;background:${h._color}"></div>${target!=null?`<span class="wtick" style="left:${clampPct(target/scale*100)}%"></span>`:''}</div><span class="wpct">${pct.toFixed(1)}%</span></div>`}).join('')+'<p class="note weight-note">막대는 실제 비중, 표시선은 목표 비중이에요. 눈금은 목표에 맞춰 조정됩니다.</p>':'<p class="note">보유 종목이 없어요.</p>'}
     </details>
-    <details class="weight"><summary>순자산 대조 (순자산 − 순입금)</summary>
+    <details class="weight recon"><summary>순자산 대조 (순자산 − 순입금)</summary>
       <div class="wrow"><span class="wname">순자산 − 순입금</span><span class="wpct">${sign(c.netAsset-c.netIn)}원</span></div>
       <div class="wrow"><span class="wname">평가손익</span><span class="wpct">${sign(c.pl)}원</span></div>
-      <div class="wrow"><span class="wname">누적 배당 (기록분)</span><span class="wpct">${sign(c.divTotal)}원</span></div>
+      <div class="wrow"><span class="wname">누적 배당</span><span class="wpct">${sign(c.divTotal)}원</span></div>
       <div class="wrow"><span class="wname">기타 차이</span><span class="wpct">${sign(c.netAsset-c.netIn-c.pl-c.divTotal)}원</span></div>
-      <p class="note">기타 차이는 실현손익·이자·수수료·세금과, 기록하지 않은 과거 배당·입출금이 섞인 값이에요. 배당·입출금 기록이 쌓일수록 줄어듭니다.</p>
+      <p class="note">평가손익은 보유 주식 평가금액에서 총매입금액을 뺀 값이에요.<br>기타 차이는 실현손익·이자·수수료·세금과, 기록하지 않은 과거 배당·입출금이 섞인 값이에요. 배당·입출금 기록이 쌓일수록 줄어듭니다.</p>
     </details>`;
   renderHold(c);renderDiv();renderFlow();renderTrade();
 }
