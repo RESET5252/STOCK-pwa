@@ -146,11 +146,22 @@ function renderDiv(){
   const map={};
   rows.filter(d=>normDate(d.date).startsWith(divYear)).forEach(d=>{
     const k=(account==='전체'?d.account+' · ':'')+d.name;
-    map[k]=map[k]||{months:Array(12).fill(0),total:0};
+    map[k]=map[k]||{account:d.account,name:d.name,months:Array(12).fill(0),total:0};
     const m=+normDate(d.date).slice(5,7)-1;const amt=num(d.krw);
     if(m>=0&&m<12)map[k].months[m]+=amt;map[k].total+=amt;
   });
-  const keys=Object.keys(map).sort((a,b)=>map[b].total-map[a].total);
+  // 배당 종목 순서는 익숙한 보유종목 목록 순서(시트 행 순서)를 따른다.
+  // 보유종목에 없는 종목(매도 종목 배당금 등)은 뒤에 연간 합계 큰 순으로 둔다.
+  const holdRank=new Map();
+  db.holdings.forEach((h,i)=>{const k=h.account+'|'+h.name;if(!holdRank.has(k))holdRank.set(k,i)});
+  const keys=Object.keys(map).sort((a,b)=>{
+    const ra=holdRank.get(map[a].account+'|'+map[a].name);
+    const rb=holdRank.get(map[b].account+'|'+map[b].name);
+    if(ra!=null&&rb!=null)return ra-rb;
+    if(ra!=null)return -1;
+    if(rb!=null)return 1;
+    return map[b].total-map[a].total;
+  });
   const totM=Array(12).fill(0);let tot=0;
   keys.forEach(k=>{map[k].months.forEach((v,i)=>totM[i]+=v);tot+=map[k].total});
   const curY=String(new Date().getFullYear()),curM=new Date().getMonth();
