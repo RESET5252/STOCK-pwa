@@ -1,7 +1,7 @@
 'use strict';
 const KEY_DATA='st_data_v1',KEY_URL='st_script_url',KEY_READY='st_sync_ready',KEY_DIRTY='st_sync_dirty',KEY_SYNC_AT='st_sync_at',KEY_ACCT='st_account';
 let db={fx:0,accounts:[],holdings:[],dividends:[],flows:[],trades:[]};
-let account=safeGet(KEY_ACCT)||'전체', tab='hold', divYear=null, expanded=new Set(), visibleHoldKeys=[];
+let account=safeGet(KEY_ACCT)||'전체', tab='hold', divYear=null, expanded=new Set(), visibleHoldKeys=[], scrollAccountChip=true;
 let showPast=safeGet('st_show_past')==='1';
 function safeGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function safeSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
@@ -68,7 +68,17 @@ function calc(){
 function render(){
   const names=['전체',...acctNames()];
   if(!names.includes(account))account='전체';
-  document.getElementById('accountChips').innerHTML=names.map(n=>`<button class="chip ${n===account?'active':''}" onclick="setAccount('${esc(n)}')">${esc(n)}</button>`).join('');
+  const chipsEl=document.getElementById('accountChips');
+  const chipScroll=chipsEl.scrollLeft;
+  chipsEl.innerHTML=names.map(n=>`<button class="chip ${n===account?'active':''}" aria-pressed="${n===account}" onclick="setAccount('${esc(n)}')">${n===account?'✓ ':''}${esc(n)}</button>`).join('');
+  chipsEl.scrollLeft=chipScroll;
+  if(scrollAccountChip){
+    const activeChip=chipsEl.querySelector('.chip.active');
+    if(activeChip){
+      scrollAccountChip=false;
+      requestAnimationFrame(()=>activeChip.scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'}));
+    }
+  }
   const c=calc();
   const cls=v=>v>0?'up':v<0?'down':'';
   const sign=v=>(v>0?'+':'')+fmt(v);
@@ -81,6 +91,7 @@ function render(){
   const targetSumLine=(label,g)=>{const diff=g.sum-100;const ok=Math.abs(diff)<0.05;return `<div class="wrow target-sum"><span class="wname">${esc(label)} 목표 합계</span><span class="wpct ${ok?'target-ok':'target-off'}">${g.sum.toFixed(1)}%${ok?' ✓':' ('+(diff>0?'+':'')+diff.toFixed(1)+'%p)'}${g.missing?` · 목표 없음 ${g.missing}종목`:''}</span></div>`};
   const targetSumHtml=c.hs.length?(account==='전체'?[...targetByAcct.entries()].map(([name,g])=>targetSumLine(name,g)).join(''):targetSumLine(account,targetByAcct.get(account)||{sum:0,missing:0})):'';
   document.getElementById('summary').innerHTML=`
+    <div class="current-account"><span>선택 계좌</span><strong>${esc(account==='전체'?'전체 계좌':account)}</strong></div>
     <div class="sum-grid">
       <div class="sum-item"><p class="sum-label">총손익</p><p class="sum-value ${cls(c.totalPl)}">${sign(c.totalPl)}원</p></div>
       <div class="sum-item"><p class="sum-label">총수익률</p><p class="sum-value ${cls(c.totalPl)}">${c.totalRate==null?'-':(c.totalRate>0?'+':'')+c.totalRate.toFixed(2)+'%'}</p></div>
@@ -103,7 +114,7 @@ function render(){
     </details>`;
   renderHold(c);renderDiv();renderFlow();renderTrade();
 }
-function setAccount(n){account=n;safeSet(KEY_ACCT,n);render()}
+function setAccount(n){account=n;safeSet(KEY_ACCT,n);scrollAccountChip=true;render()}
 function setDivYear(y){divYear=y;render()}
 function setTab(t){tab=t;document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));
   ['Hold','Div','Flow','Trade'].forEach(x=>document.getElementById('view'+x).classList.toggle('hidden',x.toLowerCase()!==t));}
