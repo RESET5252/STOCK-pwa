@@ -34,7 +34,9 @@ function inAcct(name){return account==='전체'||name===account}
 function fxRate(){return db.fx>0?db.fx:1}
 function toKrw(amount,ccy){return ccy==='USD'?amount*fxRate():amount}
 
+const PALETTE=['#2563eb','#f59e0b','#059669','#dc2626','#7c3aed','#db2777','#0891b2','#65a30d','#ea580c','#4f46e5','#0d9488','#ca8a04'];
 function calc(){
+  db.holdings.forEach((h,i)=>h._color=PALETTE[i%PALETTE.length]);
   const hs=db.holdings.filter(h=>inAcct(h.account));
   let buy=0,evalAmt=0;
   hs.forEach(h=>{h._buy=toKrw(num(h.avgPrice)*num(h.qty),h.currency);h._eval=toKrw(num(h.price)*num(h.qty),h.currency);buy+=h._buy;evalAmt+=h._eval});
@@ -66,7 +68,7 @@ function render(){
         <p class="sum-sub">원화 ${fmt(c.cashKrw)}${c.cashUsd?` · $${fmtPrice(c.cashUsd,'USD')}`:''}${db.fx?` · 환율 ${fmtPrice(db.fx,'USD')}`:''}</p></div>
     </div>
     <details class="weight"><summary>종목 비중 (매수금액 기준)</summary>
-      ${sorted.length?sorted.map(h=>`<div class="wrow"><span class="wname">${esc(h.name)}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</span><div class="wbar"><div class="wfill" style="width:${c.buy?h._buy/c.buy*100:0}%"></div></div><span class="wpct">${c.buy?(h._buy/c.buy*100).toFixed(1):'0.0'}%</span></div>`).join(''):'<p class="note">보유 종목이 없어요.</p>'}
+      ${sorted.length?sorted.map(h=>`<div class="wrow"><span class="wname">${esc(h.name)}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</span><div class="wbar"><div class="wfill" style="width:${c.buy?h._buy/c.buy*100:0}%;background:${h._color}"></div></div><span class="wpct">${c.buy?(h._buy/c.buy*100).toFixed(1):'0.0'}%</span></div>`).join(''):'<p class="note">보유 종목이 없어요.</p>'}
     </details>`;
   renderHold(c,maxBuy);renderDiv();renderFlow();renderTrade();
 }
@@ -86,7 +88,7 @@ function renderHold(c,maxBuy){
       <div class="hmain"><div class="hname">${esc(h.name)}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</div>
       <div class="hsub">현재가 ${fmtPrice(num(h.price),h.currency)}${h.currency==='USD'?'$':'원'} · ${fmt(num(h.qty))}주</div></div>
       <div class="hret ${ret>0?'up':ret<0?'down':''}">${ret>0?'+':''}${ret.toFixed(2)}%</div>
-      <div class="vbar" title="비중"><div class="vfill" style="height:${maxBuy?Math.max(h._buy/maxBuy*100,4):0}%"></div></div>
+      <div class="vbar" title="비중"><div class="vfill" style="height:${maxBuy?Math.max(h._buy/maxBuy*100,4):0}%;background:${h._color}"></div></div>
     </div>${open?`<div class="hdetail">
       평균단가 <b>${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}</b> · 매수금액 <b>${won(h._buy)}</b> · 평가금액 <b>${won(h._eval)}</b><br>
       평가손익 <b class="${h._eval-h._buy>0?'up':h._eval-h._buy<0?'down':''}">${h._eval-h._buy>0?'+':''}${fmt(h._eval-h._buy)}원</b> · 비중 <b>${c.buy?(h._buy/c.buy*100).toFixed(1):'0.0'}%</b>${h.target!==''&&h.target!=null?` · 목표 <b>${num(h.target)}%</b>`:''}
