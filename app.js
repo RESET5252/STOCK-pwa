@@ -94,7 +94,7 @@ function render(){
       <div class="wrow"><span class="wname">평가손익</span><span class="wpct">${sign(c.pl)}원</span></div>
       <div class="wrow"><span class="wname">누적 배당</span><span class="wpct">${sign(c.divTotal)}원</span></div>
       <div class="wrow"><span class="wname">기타 차이</span><span class="wpct">${sign(c.netAsset-c.netIn-c.pl-c.divTotal)}원</span></div>
-      <p class="note">평가손익은 보유 주식 평가금액에서 총매입금액을 뺀 값이에요.<br>기타 차이는 실현손익·이자·수수료·세금과, 기록하지 않은 과거 배당·입출금이 섞인 값이에요. 배당·입출금 기록이 쌓일수록 줄어듭니다.</p>
+      <p class="note">순자산 = 주식 평가금액 + 예수금 (예수금은 이미 포함돼 있어 따로 더하면 중복이에요)<br>평가손익 = 평가금액 − 총매입금액<br>순자산 − 순입금 = 평가손익 + (총매입금액 + 예수금 − 순입금)<br>뒤 괄호 = 누적 배당 + 실현손익 + 이자 − 수수료·세금<br>기타 차이는 그중 배당을 뺀 나머지로, 기록하지 않은 과거 배당·입출금도 섞여 있어요. 기록이 쌓일수록 줄어듭니다.</p>
     </details>`;
   renderHold(c);renderDiv();renderFlow();renderTrade();
 }
