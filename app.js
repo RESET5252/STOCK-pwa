@@ -58,12 +58,32 @@ function fxRate(){return db.fx>0?db.fx:1}
 function toKrw(amount,ccy){return ccy==='USD'?amount*fxRate():amount}
 
 const PALETTE=['#2563eb','#f59e0b','#059669','#dc2626','#7c3aed','#db2777','#0891b2','#65a30d','#ea580c','#4f46e5','#0d9488','#ca8a04'];
+// 이동평균 실현손익 (계좌·종목·통화별, 날짜순). 매매 탭과 과거 종목 표시가 함께 쓴다.
+function tradeStats(){
+  const stats={};
+  db.trades.slice().sort((a,b)=>normDate(a.date).localeCompare(normDate(b.date))).forEach(t=>{
+    const k=t.account+'|'+t.name+'|'+t.currency;
+    const s=stats[k]=stats[k]||{account:t.account,name:t.name,currency:t.currency,qty:0,avg:0,realized:0,count:0,lastDate:''};
+    const q=num(t.qty),p=num(t.price),fee=num(t.fee);
+    if(t.type==='매수'){const nq=s.qty+q;s.avg=nq?(s.avg*s.qty+p*q+fee)/nq:0;s.qty=nq}
+    else{s.realized+=p*q-s.avg*q-fee;s.qty-=q}
+    s.count++;s.lastDate=normDate(t.date);
+  });
+  return stats;
+}
 function calc(){
   db.holdings.forEach((h,i)=>h._color=PALETTE[i%PALETTE.length]);
   const allHs=db.holdings.filter(h=>inAcct(h.account));
   // 보유수량 0인 종목은 과거 종목: 기본 목록·비중·요약 계산에서 제외하고 기록만 남긴다.
   const hs=allHs.filter(h=>num(h.qty)>0);
   const pastHs=allHs.filter(h=>num(h.qty)<=0);
+  // 매매에만 있고 보유종목에는 없는 종목도 과거 종목으로 보여 준다.
+  // 보유종목에 수량 0으로 남아 있는 종목은 위 pastHs에 이미 있어 중복되지 않는다.
+  const holdKeys=new Set(db.holdings.map(h=>h.account+'|'+h.name));
+  Object.values(tradeStats())
+    .filter(s=>inAcct(s.account)&&!holdKeys.has(s.account+'|'+s.name))
+    .sort((a,b)=>b.lastDate.localeCompare(a.lastDate))
+    .forEach(s=>pastHs.push({account:s.account,name:s.name,currency:s.currency,qty:0,avgPrice:s.avg,price:0,target:'',_tradeOnly:true,_realized:s.realized,_tradeQty:s.qty,_tradeCount:s.count,_lastDate:s.lastDate}));
   let buy=0,evalAmt=0;
   allHs.forEach(h=>{h._buy=toKrw(num(h.avgPrice)*num(h.qty),h.currency);h._eval=toKrw(num(h.price)*num(h.qty),h.currency)});
   hs.forEach(h=>{buy+=h._buy;evalAmt+=h._eval});
@@ -142,7 +162,7 @@ function renderHold(c){
     ${shown.length?`<button class="toggle-all-btn" onclick="toggleAllDetails()" aria-expanded="${!!allOpen}">${allOpen?'전체 상세 접기':'전체 상세 펼치기'}</button>`:''}
   </div>`;
   if(!shown.length){
-    el.innerHTML=tools+'<div class="card empty">'+(c.pastHs.length?'현재 보유 종목이 없어요.<br>과거 종목 보기를 켜면 수량 0인 종목이 나타납니다.':'보유 종목이 없어요.<br>동기화에서 시트를 불러오거나 시트에 입력해 주세요.')+'</div>';
+    el.innerHTML=tools+'<div class="card empty">'+(c.pastHs.length?'현재 보유 종목이 없어요.<br>과거 종목 보기를 켜면 수량 0인 종목과 매매에만 있는 종목이 나타납니다.':'보유 종목이 없어요.<br>동기화에서 시트를 불러오거나 시트에 입력해 주세요.')+'</div>';
     return;
   }
   const maxPct=c.buy&&c.hs.length?Math.max(...c.hs.map(h=>h._buy/c.buy*100)):0;
@@ -158,11 +178,12 @@ function renderHold(c){
     const divCount=db.dividends.filter(d=>d.account===h.account&&d.name===h.name).length;
     return `<div class="hrow${isPast?' past':''}" onclick="toggleDetail('${esc(key)}')">
       <div class="hmain"><div class="hname">${esc(h.name)}${isPast?' <span class="past-badge">과거</span>':''}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</div>
-      <div class="hsub">${isPast?`보유 0주${num(h.avgPrice)?` · 평균단가 ${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}`:''}`:`현재가 ${fmtPrice(num(h.price),h.currency)}${h.currency==='USD'?'$':'원'} · ${fmt(num(h.qty))}주`}</div></div>
+      <div class="hsub">${h._tradeOnly?`매매 기록만 있음 · 실현손익 ${toKrw(h._realized,h.currency)>0?'+':''}${fmt(toKrw(h._realized,h.currency))}원`:isPast?`보유 0주${num(h.avgPrice)?` · 평균단가 ${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}`:''}`:`현재가 ${fmtPrice(num(h.price),h.currency)}${h.currency==='USD'?'$':'원'} · ${fmt(num(h.qty))}주`}</div></div>
       <div class="hret ${ret>0?'up':ret<0?'down':''}">${isPast?'':(ret>0?'+':'')+ret.toFixed(2)+'%'}</div>
       ${isPast?'':`<div class="vbar" title="실제 비중${target!=null?' · 표시선은 목표 비중':''}" aria-label="실제 비중 막대${target!=null?', 표시선은 목표 비중':''}"><div class="vfill" style="height:${clampPct(pct/scale*100)}%;background:${h._color}"></div>${target!=null?`<span class="vtick" style="bottom:${clampPct(target/scale*100)}%"></span>`:''}</div>`}
     </div>${open?`<div class="hdetail${isPast?' past':''}">
-      ${isPast?`보유수량 <b>0주</b>${num(h.avgPrice)?` · 평균단가 <b>${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}</b>`:''}<br>
+      ${isPast?`${h._tradeOnly?`매매 기록 <b>${h._tradeCount}건</b>${h._lastDate?` · 마지막 거래 <b>${esc(h._lastDate)}</b>`:''}${num(h._tradeQty)?` · 매매 잔량 <b>${fmt(num(h._tradeQty))}주</b>`:''}<br>
+      실현손익 <b class="${h._realized>0?'up':h._realized<0?'down':''}">${toKrw(h._realized,h.currency)>0?'+':''}${fmt(toKrw(h._realized,h.currency))}원</b>${h.currency==='USD'?` ($${fmtPrice(h._realized,'USD')})`:''}<br>`:`보유수량 <b>0주</b>${num(h.avgPrice)?` · 평균단가 <b>${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}</b>`:''}<br>`}
       누적 배당 <b>${won(divSum)}</b> · 배당 기록 <b>${divCount}건</b>
       ${divCount?`<div style="margin-top:6px"><button class="mini-btn" onclick="event.stopPropagation();goDividend('${esc(h.account)}','${esc(h.name)}')">배당 기록 보기</button></div>`:''}`
       :`평균단가 <b>${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}</b> · 매수금액 <b>${won(h._buy)}</b> · 평가금액 <b>${won(h._eval)}</b><br>
@@ -274,15 +295,8 @@ function renderTrade(){
   const el=document.getElementById('viewTrade');
   const rows=db.trades.filter(t=>inAcct(t.account)).slice().sort((a,b)=>normDate(b.date).localeCompare(normDate(a.date)));
   if(!rows.length){el.innerHTML='<div class="card empty">매매 기록이 없어요.</div>';return}
-  // 이동평균 실현손익 (계좌·종목·통화별, 날짜순)
-  const state={},realized={};
-  db.trades.slice().sort((a,b)=>normDate(a.date).localeCompare(normDate(b.date))).forEach(t=>{
-    const k=t.account+'|'+t.name+'|'+t.currency;
-    state[k]=state[k]||{qty:0,avg:0};realized[k]=realized[k]||0;
-    const q=num(t.qty),p=num(t.price),fee=num(t.fee);
-    if(t.type==='매수'){const nq=state[k].qty+q;state[k].avg=nq?(state[k].avg*state[k].qty+p*q+fee)/nq:0;state[k].qty=nq}
-    else{realized[k]+=p*q-state[k].avg*q-fee;state[k].qty-=q}
-  });
+  const stats=tradeStats();
+  const realized={};Object.entries(stats).forEach(([k,s])=>realized[k]=s.realized);
   const rkeys=Object.keys(realized).filter(k=>realized[k]!==0&&inAcct(k.split('|')[0]));
   const rTotal=rkeys.reduce((s,k)=>s+toKrw(realized[k],k.split('|')[2]),0);
   el.innerHTML=`${rkeys.length?`<div class="card"><p class="sec-title">실현손익 (이동평균법)</p>
