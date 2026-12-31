@@ -8,7 +8,9 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 function num(v){const n=Number(String(v??'').replace(/[^0-9.\-]/g,''));return isNaN(n)?0:n}
 function fmt(n){return Math.round(n).toLocaleString('ko-KR')}
 // 목표비중: 시트 퍼센트 서식 셀은 0.3 같은 분수로, 일반 숫자 셀은 30처럼 넘어온다. 표시만 % 숫자로 맞추고 원본 값은 그대로 둔다(반영 시 시트 서식 유지).
-function fmtTarget(v){const n=num(v);const p=(n>0&&n<=1)?n*100:n;return String(Math.round(p*100)/100)}
+function targetPct(v){if(v==null||v==='')return null;const n=num(v);return (n>0&&n<=1)?n*100:n}
+function fmtTarget(v){const p=targetPct(v);return String(Math.round((p||0)*100)/100)}
+function clampPct(v){return Math.min(100,Math.max(0,v))}
 function won(n){return fmt(n)+'원'}
 function fmtPrice(n,ccy){return ccy==='USD'?Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):fmt(n)}
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
@@ -58,7 +60,6 @@ function render(){
   const c=calc();
   const cls=v=>v>0?'up':v<0?'down':'';
   const sign=v=>(v>0?'+':'')+fmt(v);
-  const maxBuy=Math.max(...c.hs.map(h=>h._buy),0);
   const sorted=[...c.hs].sort((a,b)=>b._buy-a._buy);
   document.getElementById('summary').innerHTML=`
     <div class="sum-grid">
@@ -71,7 +72,7 @@ function render(){
         <p class="sum-sub">원화 ${fmt(c.cashKrw)}${c.cashUsd?` · $${fmtPrice(c.cashUsd,'USD')}`:''}${db.fx?` · 환율 ${fmtPrice(db.fx,'USD')}`:''}</p></div>
     </div>
     <details class="weight"><summary>종목 비중 (매수금액 기준)</summary>
-      ${sorted.length?sorted.map(h=>`<div class="wrow"><span class="wname">${esc(h.name)}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</span><div class="wbar"><div class="wfill" style="width:${c.buy?h._buy/c.buy*100:0}%;background:${h._color}"></div></div><span class="wpct">${c.buy?(h._buy/c.buy*100).toFixed(1):'0.0'}%</span></div>`).join(''):'<p class="note">보유 종목이 없어요.</p>'}
+      ${sorted.length?sorted.map(h=>{const pct=c.buy?h._buy/c.buy*100:0;const target=targetPct(h.target);return `<div class="wrow"><span class="wname">${esc(h.name)}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</span><div class="wbar" title="실제 비중${target!=null?' · 표시선은 목표 비중':''}"><div class="wfill" style="width:${clampPct(pct)}%;background:${h._color}"></div>${target!=null?`<span class="wtick" style="left:${clampPct(target)}%"></span>`:''}</div><span class="wpct">${pct.toFixed(1)}%</span></div>`}).join('')+'<p class="note weight-note">막대는 실제 비중, 표시선은 목표 비중이에요.</p>':'<p class="note">보유 종목이 없어요.</p>'}
     </details>
     <details class="weight"><summary>순자산 대조 (순자산 − 순입금)</summary>
       <div class="wrow"><span class="wname">순자산 − 순입금</span><span class="wpct">${sign(c.netAsset-c.netIn)}원</span></div>
@@ -80,14 +81,14 @@ function render(){
       <div class="wrow"><span class="wname">기타 차이</span><span class="wpct">${sign(c.netAsset-c.netIn-c.pl-c.divTotal)}원</span></div>
       <p class="note">기타 차이는 실현손익·이자·수수료·세금과, 기록하지 않은 과거 배당·입출금이 섞인 값이에요. 배당·입출금 기록이 쌓일수록 줄어듭니다.</p>
     </details>`;
-  renderHold(c,maxBuy);renderDiv();renderFlow();renderTrade();
+  renderHold(c);renderDiv();renderFlow();renderTrade();
 }
 function setAccount(n){account=n;safeSet(KEY_ACCT,n);render()}
 function setDivYear(y){divYear=y;render()}
 function setTab(t){tab=t;document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));
   ['Hold','Div','Flow','Trade'].forEach(x=>document.getElementById('view'+x).classList.toggle('hidden',x.toLowerCase()!==t));}
 
-function renderHold(c,maxBuy){
+function renderHold(c){
   const el=document.getElementById('viewHold');
   visibleHoldKeys=c.hs.map(h=>h.account+'|'+h.name);
   if(!c.hs.length){el.innerHTML='<div class="card empty">보유 종목이 없어요.<br>동기화에서 시트를 불러오거나 시트에 입력해 주세요.</div>';return}
@@ -96,14 +97,16 @@ function renderHold(c,maxBuy){
     const ret=num(h.avgPrice)?(num(h.price)-num(h.avgPrice))/num(h.avgPrice)*100:0;
     const key=h.account+'|'+h.name;
     const open=expanded.has(key);
+    const pct=c.buy?h._buy/c.buy*100:0;
+    const target=targetPct(h.target);
     return `<div class="hrow" onclick="toggleDetail('${esc(key)}')">
       <div class="hmain"><div class="hname">${esc(h.name)}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</div>
       <div class="hsub">현재가 ${fmtPrice(num(h.price),h.currency)}${h.currency==='USD'?'$':'원'} · ${fmt(num(h.qty))}주</div></div>
       <div class="hret ${ret>0?'up':ret<0?'down':''}">${ret>0?'+':''}${ret.toFixed(2)}%</div>
-      <div class="vbar" title="비중"><div class="vfill" style="height:${maxBuy?Math.max(h._buy/maxBuy*100,4):0}%;background:${h._color}"></div></div>
+      <div class="vbar" title="실제 비중${target!=null?' · 표시선은 목표 비중':''}" aria-label="실제 비중 막대${target!=null?', 표시선은 목표 비중':''}"><div class="vfill" style="height:${clampPct(pct)}%;background:${h._color}"></div>${target!=null?`<span class="vtick" style="bottom:${clampPct(target)}%"></span>`:''}</div>
     </div>${open?`<div class="hdetail">
       평균단가 <b>${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}</b> · 매수금액 <b>${won(h._buy)}</b> · 평가금액 <b>${won(h._eval)}</b><br>
-      평가손익 <b class="${h._eval-h._buy>0?'up':h._eval-h._buy<0?'down':''}">${h._eval-h._buy>0?'+':''}${fmt(h._eval-h._buy)}원</b> · 비중 <b>${c.buy?(h._buy/c.buy*100).toFixed(1):'0.0'}%</b>${h.target!==''&&h.target!=null?` · 목표 <b>${fmtTarget(h.target)}%</b>`:''}
+      평가손익 <b class="${h._eval-h._buy>0?'up':h._eval-h._buy<0?'down':''}">${h._eval-h._buy>0?'+':''}${fmt(h._eval-h._buy)}원</b> · 비중 <b>${pct.toFixed(1)}%</b>${h.target!==''&&h.target!=null?` · 목표 <b>${fmtTarget(h.target)}%</b>`:''}
       <div style="margin-top:6px"><button class="mini-btn danger" onclick="event.stopPropagation();sellAll('${esc(h.account)}','${esc(h.name)}',this)">전량 매도</button></div>
     </div>`:''}`;
   }).join('')+'</div>';

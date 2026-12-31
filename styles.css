@@ -27,8 +27,10 @@ details.weight{margin-top:12px;border-top:1px solid var(--border);padding-top:10
 details.weight summary{font-size:12px;font-weight:800;color:var(--accent);cursor:pointer}
 .wrow{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px}
 .wname{width:38%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
-.wbar{flex:1;height:18px;background:var(--bar-track);border-radius:5px;overflow:hidden}
-.wfill{height:100%;background:var(--accent);border-radius:5px;min-width:3px}
+.wbar{position:relative;flex:1;height:18px;background:var(--bar-track);border-radius:5px}
+.wfill{height:100%;background:var(--accent);border-radius:5px}
+.wtick{position:absolute;top:-3px;bottom:-3px;width:4px;border-radius:2px;background:var(--text);box-shadow:0 0 0 1.5px var(--card);transform:translateX(-50%);z-index:2;pointer-events:none}
+.weight-note{margin:8px 0 0}
 .wpct{width:52px;text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}
 .tab{padding:9px 0;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--muted);font-weight:800;font-size:13px;cursor:pointer}
@@ -41,8 +43,9 @@ details.weight summary{font-size:12px;font-weight:800;color:var(--accent);cursor
 .hname{font-weight:800;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hsub{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hret{font-weight:800;font-size:14px;font-variant-numeric:tabular-nums;text-align:right}
-.vbar{width:9px;height:38px;background:var(--bar-track);border-radius:4px;display:flex;align-items:flex-end;overflow:hidden;flex-shrink:0}
-.vfill{width:100%;background:var(--accent);border-radius:4px;min-height:3px}
+.vbar{position:relative;width:9px;height:38px;background:var(--bar-track);border-radius:4px;flex-shrink:0}
+.vfill{position:absolute;left:0;right:0;bottom:0;background:var(--accent);border-radius:4px}
+.vtick{position:absolute;left:-4px;right:-4px;height:4px;border-radius:2px;background:var(--text);box-shadow:0 0 0 1.5px var(--card);transform:translateY(50%);z-index:2;pointer-events:none}
 .hdetail{font-size:12px;color:var(--muted);padding:4px 2px 10px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;line-height:1.7}
 .hdetail b{color:var(--text)}
 .mini-btn{padding:5px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:11px;font-weight:700;cursor:pointer}
