@@ -124,9 +124,9 @@ function renderDiv(){
   el.innerHTML=`<div class="card">
     <div class="year-chips">${years.map(y=>`<button class="chip ${y===divYear?'active':''}" onclick="setDivYear('${y}')">${y}년</button>`).join('')}</div>
     <p class="sec-title">${divYear}년 종목별 월 배당 (원)</p>
-    <div class="tbl-wrap"><table><tr><th>종목</th>${Array.from({length:12},(_,i)=>`<th>${i+1}월</th>`).join('')}<th>연간</th></tr>
-    ${keys.map(k=>`<tr><td>${esc(k)}</td>${map[k].months.map(v=>`<td>${cell(v)}</td>`).join('')}<td><b>${fmt(map[k].total)}</b></td></tr>`).join('')}
-    <tr><td>합계</td>${totM.map(v=>`<td><b>${cell(v)}</b></td>`).join('')}<td><b>${fmt(tot)}</b></td></tr>
+    <div class="tbl-wrap"><table><tr><th>종목</th><th>연간</th>${Array.from({length:12},(_,i)=>`<th>${i+1}월</th>`).join('')}</tr>
+    ${keys.map(k=>`<tr><td>${esc(k)}</td><td><b>${fmt(map[k].total)}</b></td>${map[k].months.map(v=>`<td>${cell(v)}</td>`).join('')}</tr>`).join('')}
+    <tr><td>합계</td><td><b>${fmt(tot)}</b></td>${totM.map(v=>`<td><b>${cell(v)}</b></td>`).join('')}</tr>
     </table></div></div>`;
 }
 
@@ -151,9 +151,9 @@ function renderFlow(){
   [...ys].reverse().forEach(y=>{cum+=years[y].dep.reduce((a,b)=>a+b,0)-years[y].wd.reduce((a,b)=>a+b,0);cumByYear[y]=cum});
   const man=v=>v?fmt(Math.round(v/10000)):'-';
   el.innerHTML=`<div class="card"><p class="sec-title">연도별 월 입출금 (만원)</p>
-    <div class="tbl-wrap"><table><tr><th>연도</th>${Array.from({length:12},(_,i)=>`<th>${i+1}월</th>`).join('')}<th>순입금</th><th>누적</th></tr>
+    <div class="tbl-wrap"><table><tr><th>연도</th><th>순입금</th><th>누적</th>${Array.from({length:12},(_,i)=>`<th>${i+1}월</th>`).join('')}</tr>
     ${ys.map(y=>{const d=years[y].dep.reduce((a,b)=>a+b,0),w=years[y].wd.reduce((a,b)=>a+b,0);
-      return `<tr><td>${y}</td>${years[y].dep.map((v,i)=>`<td>${man(v)}${years[y].wd[i]?`<br><span class="down">-${man(years[y].wd[i])}</span>`:''}</td>`).join('')}<td><b>${fmt(d-w)}</b></td><td>${fmt(cumByYear[y])}</td></tr>`}).join('')}
+      return `<tr><td>${y}</td><td><b>${fmt(d-w)}</b></td><td>${fmt(cumByYear[y])}</td>${years[y].dep.map((v,i)=>`<td>${man(v)}${years[y].wd[i]?`<br><span class="down">-${man(years[y].wd[i])}</span>`:''}</td>`).join('')}</tr>`}).join('')}
     </table></div></div>
     <div class="card"><p class="sec-title">전체 내역</p>
     ${rows.map(f=>`<div class="list-row"><div><div>${esc(f.account)}</div><div class="list-sub">${esc(normDate(f.date))}</div>${f.memo?`<div class="flow-memo">${esc(f.memo)}</div>`:''}</div>
@@ -176,7 +176,9 @@ function renderTrade(){
     else{realized[k]+=p*q-state[k].avg*q-fee;state[k].qty-=q}
   });
   const rkeys=Object.keys(realized).filter(k=>realized[k]!==0&&inAcct(k.split('|')[0]));
+  const rTotal=rkeys.reduce((s,k)=>s+toKrw(realized[k],k.split('|')[2]),0);
   el.innerHTML=`${rkeys.length?`<div class="card"><p class="sec-title">실현손익 (이동평균법)</p>
+    <div class="list-row"><div><b>합계</b></div><div class="amount ${rTotal>0?'up':rTotal<0?'down':''}"><b>${rTotal>0?'+':''}${fmt(rTotal)}원</b></div></div>
     ${rkeys.map(k=>{const[a,n,ccy]=k.split('|');const v=toKrw(realized[k],ccy);
       return `<div class="list-row"><div>${esc(n)}<div class="list-sub">${esc(a)}</div></div><div class="amount ${v>0?'up':v<0?'down':''}">${v>0?'+':''}${fmt(v)}원</div></div>`}).join('')}</div>`:''}
     <div class="card"><p class="sec-title">매매 내역</p>
