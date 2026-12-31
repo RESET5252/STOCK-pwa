@@ -2,6 +2,7 @@
 const KEY_DATA='st_data_v1',KEY_URL='st_script_url',KEY_READY='st_sync_ready',KEY_DIRTY='st_sync_dirty',KEY_SYNC_AT='st_sync_at',KEY_ACCT='st_account';
 let db={fx:0,accounts:[],holdings:[],dividends:[],flows:[],trades:[]};
 let account=safeGet(KEY_ACCT)||'전체', tab='hold', divYear=null, expanded=new Set(), visibleHoldKeys=[];
+let showPast=safeGet('st_show_past')==='1';
 function safeGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function safeSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -47,9 +48,13 @@ function toKrw(amount,ccy){return ccy==='USD'?amount*fxRate():amount}
 const PALETTE=['#2563eb','#f59e0b','#059669','#dc2626','#7c3aed','#db2777','#0891b2','#65a30d','#ea580c','#4f46e5','#0d9488','#ca8a04'];
 function calc(){
   db.holdings.forEach((h,i)=>h._color=PALETTE[i%PALETTE.length]);
-  const hs=db.holdings.filter(h=>inAcct(h.account));
+  const allHs=db.holdings.filter(h=>inAcct(h.account));
+  // 보유수량 0인 종목은 과거 종목: 기본 목록·비중·요약 계산에서 제외하고 기록만 남긴다.
+  const hs=allHs.filter(h=>num(h.qty)>0);
+  const pastHs=allHs.filter(h=>num(h.qty)<=0);
   let buy=0,evalAmt=0;
-  hs.forEach(h=>{h._buy=toKrw(num(h.avgPrice)*num(h.qty),h.currency);h._eval=toKrw(num(h.price)*num(h.qty),h.currency);buy+=h._buy;evalAmt+=h._eval});
+  allHs.forEach(h=>{h._buy=toKrw(num(h.avgPrice)*num(h.qty),h.currency);h._eval=toKrw(num(h.price)*num(h.qty),h.currency)});
+  hs.forEach(h=>{buy+=h._buy;evalAmt+=h._eval});
   const accts=db.accounts.filter(a=>inAcct(a.name));
   const cashKrw=accts.reduce((s,a)=>s+num(a.cashKrw),0);
   const cashUsd=accts.reduce((s,a)=>s+num(a.cashUsd),0);
@@ -57,7 +62,7 @@ function calc(){
   const netIn=db.flows.filter(f=>inAcct(f.account)).reduce((s,f)=>s+num(f.net),0);
   const divTotal=db.dividends.filter(d=>inAcct(d.account)).reduce((s,d)=>s+num(d.krw),0);
   const netAsset=evalAmt+cash,totalPl=netAsset-netIn;
-  return{hs,buy,evalAmt,pl:evalAmt-buy,rate:buy? (evalAmt-buy)/buy*100:0,netAsset,netIn,totalPl,totalRate:netIn>0?totalPl/netIn*100:null,cash,cashKrw,cashUsd,divTotal};
+  return{hs,pastHs,buy,evalAmt,pl:evalAmt-buy,rate:buy? (evalAmt-buy)/buy*100:0,netAsset,netIn,totalPl,totalRate:netIn>0?totalPl/netIn*100:null,cash,cashKrw,cashUsd,divTotal};
 }
 
 function render(){
@@ -105,28 +110,50 @@ function setTab(t){tab=t;document.querySelectorAll('.tab').forEach(b=>b.classLis
 
 function renderHold(c){
   const el=document.getElementById('viewHold');
-  visibleHoldKeys=c.hs.map(h=>h.account+'|'+h.name);
-  if(!c.hs.length){el.innerHTML='<div class="card empty">보유 종목이 없어요.<br>동기화에서 시트를 불러오거나 시트에 입력해 주세요.</div>';return}
-  const allOpen=visibleHoldKeys.every(k=>expanded.has(k));
-  const maxPct=c.buy?Math.max(...c.hs.map(h=>h._buy/c.buy*100)):0;
-  el.innerHTML=`<div class="hold-tools"><button class="toggle-all-btn" onclick="toggleAllDetails()" aria-expanded="${allOpen}">${allOpen?'전체 상세 접기':'전체 상세 펼치기'}</button></div><div class="card">`+c.hs.map((h,i)=>{
-    const ret=num(h.avgPrice)?(num(h.price)-num(h.avgPrice))/num(h.avgPrice)*100:0;
+  const past=showPast?c.pastHs:[];
+  const shown=[...c.hs,...past];
+  visibleHoldKeys=shown.map(h=>h.account+'|'+h.name);
+  const allOpen=visibleHoldKeys.length&&visibleHoldKeys.every(k=>expanded.has(k));
+  const tools=`<div class="hold-tools">
+    <label class="past-toggle"><input type="checkbox" ${showPast?'checked':''} onchange="togglePast(this.checked)"><span class="switch" aria-hidden="true"></span><span>과거 종목 보기${c.pastHs.length?` (${c.pastHs.length})`:''}</span></label>
+    ${shown.length?`<button class="toggle-all-btn" onclick="toggleAllDetails()" aria-expanded="${!!allOpen}">${allOpen?'전체 상세 접기':'전체 상세 펼치기'}</button>`:''}
+  </div>`;
+  if(!shown.length){
+    el.innerHTML=tools+'<div class="card empty">'+(c.pastHs.length?'현재 보유 종목이 없어요.<br>과거 종목 보기를 켜면 수량 0인 종목이 나타납니다.':'보유 종목이 없어요.<br>동기화에서 시트를 불러오거나 시트에 입력해 주세요.')+'</div>';
+    return;
+  }
+  const maxPct=c.buy&&c.hs.length?Math.max(...c.hs.map(h=>h._buy/c.buy*100)):0;
+  el.innerHTML=tools+'<div class="card">'+shown.map(h=>{
+    const isPast=num(h.qty)<=0;
+    const ret=!isPast&&num(h.avgPrice)?(num(h.price)-num(h.avgPrice))/num(h.avgPrice)*100:0;
     const key=h.account+'|'+h.name;
     const open=expanded.has(key);
-    const pct=c.buy?h._buy/c.buy*100:0;
-    const target=targetPct(h.target);
+    const pct=!isPast&&c.buy?h._buy/c.buy*100:0;
+    const target=isPast?null:targetPct(h.target);
     const scale=barScale(pct,target,maxPct);
-    return `<div class="hrow" onclick="toggleDetail('${esc(key)}')">
-      <div class="hmain"><div class="hname">${esc(h.name)}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</div>
-      <div class="hsub">현재가 ${fmtPrice(num(h.price),h.currency)}${h.currency==='USD'?'$':'원'} · ${fmt(num(h.qty))}주</div></div>
-      <div class="hret ${ret>0?'up':ret<0?'down':''}">${ret>0?'+':''}${ret.toFixed(2)}%</div>
-      <div class="vbar" title="실제 비중${target!=null?' · 표시선은 목표 비중':''}" aria-label="실제 비중 막대${target!=null?', 표시선은 목표 비중':''}"><div class="vfill" style="height:${clampPct(pct/scale*100)}%;background:${h._color}"></div>${target!=null?`<span class="vtick" style="bottom:${clampPct(target/scale*100)}%"></span>`:''}</div>
-    </div>${open?`<div class="hdetail">
-      평균단가 <b>${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}</b> · 매수금액 <b>${won(h._buy)}</b> · 평가금액 <b>${won(h._eval)}</b><br>
+    const divSum=db.dividends.filter(d=>d.account===h.account&&d.name===h.name).reduce((sum,d)=>sum+num(d.krw),0);
+    const divCount=db.dividends.filter(d=>d.account===h.account&&d.name===h.name).length;
+    return `<div class="hrow${isPast?' past':''}" onclick="toggleDetail('${esc(key)}')">
+      <div class="hmain"><div class="hname">${esc(h.name)}${isPast?' <span class="past-badge">과거</span>':''}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</div>
+      <div class="hsub">${isPast?`보유 0주${num(h.avgPrice)?` · 평균단가 ${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}`:''}`:`현재가 ${fmtPrice(num(h.price),h.currency)}${h.currency==='USD'?'$':'원'} · ${fmt(num(h.qty))}주`}</div></div>
+      <div class="hret ${ret>0?'up':ret<0?'down':''}">${isPast?'':(ret>0?'+':'')+ret.toFixed(2)+'%'}</div>
+      ${isPast?'':`<div class="vbar" title="실제 비중${target!=null?' · 표시선은 목표 비중':''}" aria-label="실제 비중 막대${target!=null?', 표시선은 목표 비중':''}"><div class="vfill" style="height:${clampPct(pct/scale*100)}%;background:${h._color}"></div>${target!=null?`<span class="vtick" style="bottom:${clampPct(target/scale*100)}%"></span>`:''}</div>`}
+    </div>${open?`<div class="hdetail${isPast?' past':''}">
+      ${isPast?`보유수량 <b>0주</b>${num(h.avgPrice)?` · 평균단가 <b>${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}</b>`:''}<br>
+      누적 배당 <b>${won(divSum)}</b> · 배당 기록 <b>${divCount}건</b>
+      ${divCount?`<div style="margin-top:6px"><button class="mini-btn" onclick="event.stopPropagation();goDividend('${esc(h.account)}','${esc(h.name)}')">배당 기록 보기</button></div>`:''}`
+      :`평균단가 <b>${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}</b> · 매수금액 <b>${won(h._buy)}</b> · 평가금액 <b>${won(h._eval)}</b><br>
       평가손익 <b class="${h._eval-h._buy>0?'up':h._eval-h._buy<0?'down':''}">${h._eval-h._buy>0?'+':''}${fmt(h._eval-h._buy)}원</b> · 비중 <b>${pct.toFixed(1)}%</b>${h.target!==''&&h.target!=null?` · 목표 <b>${fmtTarget(h.target)}%</b>`:''}
-      <div style="margin-top:6px"><button class="mini-btn danger" onclick="event.stopPropagation();sellAll('${esc(h.account)}','${esc(h.name)}',this)">전량 매도</button></div>
+      <div style="margin-top:6px"><button class="mini-btn danger" onclick="event.stopPropagation();sellAll('${esc(h.account)}','${esc(h.name)}',this)">전량 매도</button></div>`}
     </div>`:''}`;
   }).join('')+'</div>';
+}
+function togglePast(on){showPast=!!on;safeSet('st_show_past',showPast?'1':'0');render()}
+function goDividend(acct,name){
+  // 그 종목 배당이 있는 가장 최근 연도로 배당 탭을 연다. 계좌 필터는 그대로 둔다.
+  const years=db.dividends.filter(d=>d.account===acct&&d.name===name).map(d=>normDate(d.date).slice(0,4)).filter(y=>/^\d{4}$/.test(y)).sort();
+  if(years.length)divYear=years[years.length-1];
+  setTab('div');render();
 }
 function toggleDetail(k){expanded.has(k)?expanded.delete(k):expanded.add(k);render()}
 function toggleAllDetails(){
@@ -141,7 +168,9 @@ function sellAll(acct,name,btn){
   const h=db.holdings[i];
   const a=db.accounts.find(x=>x.name===acct);
   if(a){const amt=num(h.price)*num(h.qty);if(h.currency==='USD')a.cashUsd=num(a.cashUsd)+amt;else a.cashKrw=num(a.cashKrw)+amt}
-  db.holdings.splice(i,1);expanded.delete(acct+'|'+name);save();render();
+  // 삭제하지 않고 보유수량 0인 과거 종목으로 남긴다. 목표비중은 비워 합계 100% 확인에 섞이지 않게 하고,
+  // 평균단가는 과거 기록으로 남겨 둔다(수량이 0이라 계산에는 들어가지 않음).
+  h.qty=0;h.target='';expanded.delete(acct+'|'+name);save();render();
 }
 
 function renderDiv(){
