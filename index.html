@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>증권 계좌</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e3a8a">
+<script>
+if (localStorage.getItem('st_theme') === 'dark' || (!localStorage.getItem('st_theme') && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
+</script>
+<link rel="stylesheet" href="styles.css?v=1">
+</head>
+<body>
+<header>
+  <div class="wrap head-row">
+    <img src="icon-192.png" alt="" class="logo">
+    <div class="head-title">
+      <h1>증권 계좌</h1>
+      <p id="syncState" class="sync-state"></p>
+    </div>
+    <button class="hbtn" onclick="refreshData()" title="시트에서 다시 불러오기">↻ 갱신</button>
+    <button class="hbtn" onclick="openSync()">동기화</button>
+    <button class="hbtn" onclick="toggleTheme()" title="다크모드">🌓</button>
+  </div>
+  <div class="wrap"><div id="accountChips" class="chips"></div></div>
+</header>
+
+<main class="wrap">
+  <section id="summary" class="card"></section>
+  <nav class="tabs">
+    <button data-tab="hold" class="tab active" onclick="setTab('hold')">보유 종목</button>
+    <button data-tab="div" class="tab" onclick="setTab('div')">배당</button>
+    <button data-tab="flow" class="tab" onclick="setTab('flow')">입출금</button>
+    <button data-tab="trade" class="tab" onclick="setTab('trade')">매매</button>
+  </nav>
+  <section id="viewHold"></section>
+  <section id="viewDiv" class="hidden"></section>
+  <section id="viewFlow" class="hidden"></section>
+  <section id="viewTrade" class="hidden"></section>
+</main>
+
+<button id="fab" onclick="openAdd()">+ 기록 추가</button>
+
+<div id="addModal" class="modal hidden">
+  <div class="sheet">
+    <div class="sheet-head"><h2 id="addTitle">기록 추가</h2><button class="x" onclick="closeAdd()">✕</button></div>
+    <div id="addBody"></div>
+  </div>
+</div>
+
+<div id="syncModal" class="modal hidden">
+  <div class="sheet">
+    <div class="sheet-head"><h2>동기화</h2><button class="x" onclick="closeSync()">✕</button></div>
+    <p class="note">stock 시트의 Apps Script 웹 앱 URL을 저장하세요. 처음 연결하면 <b>시트에서 불러오기</b>부터 눌러 시트 데이터를 가져옵니다. 그 뒤로는 앱을 열 때 자동으로 불러오고, 기록이 바뀌면 자동으로 시트에 반영됩니다. 양쪽이 모두 바뀌면 덮어쓰지 않고 확인 필요로 멈춥니다.</p>
+    <div class="row">
+      <input id="scriptUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec">
+      <button class="btn dark" onclick="saveScriptUrl()">저장</button>
+    </div>
+    <div class="grid2">
+      <button class="btn light" onclick="pullSheet(false)">시트에서 불러오기</button>
+      <button class="btn primary" onclick="pushSheet(false)">시트에 반영</button>
+    </div>
+    <p id="syncStatus" class="note"></p>
+    <button class="link" onclick="copyScriptCode()">Apps Script 코드 복사</button>
+    <p class="note">코드를 stock 시트 &gt; 확장 프로그램 &gt; Apps Script에 붙여넣고, 배포 &gt; 새 배포 &gt; 웹 앱(실행: 나, 액세스: 모든 사용자)으로 배포한 뒤 /exec 주소를 위에 저장하세요. 웹 앱 URL은 데이터 접근 열쇠라 공유하지 마세요.</p>
+  </div>
+</div>
+
+<script src="app.js?v=1"></script>
+</body>
+</html>

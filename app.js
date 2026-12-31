@@ -1,0 +1,414 @@
+'use strict';
+const KEY_DATA='st_data_v1',KEY_URL='st_script_url',KEY_READY='st_sync_ready',KEY_DIRTY='st_sync_dirty',KEY_SYNC_AT='st_sync_at',KEY_ACCT='st_account';
+let db={fx:0,accounts:[],holdings:[],dividends:[],flows:[],trades:[]};
+let account=safeGet(KEY_ACCT)||'전체', tab='hold', divYear=null, expanded=new Set();
+function safeGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function safeSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function num(v){const n=Number(String(v??'').replace(/[^0-9.\-]/g,''));return isNaN(n)?0:n}
+function fmt(n){return Math.round(n).toLocaleString('ko-KR')}
+function won(n){return fmt(n)+'원'}
+function fmtPrice(n,ccy){return ccy==='USD'?Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):fmt(n)}
+function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function normDate(v){const s=String(v??'').trim();const m=s.match(/(\d{4})[-./]\s*(\d{1,2})[-./]\s*(\d{1,2})/);if(m)return m[1]+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[3]).padStart(2,'0');const d=new Date(s);if(!isNaN(d))return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');return s.slice(0,10)}
+function toggleTheme(){const d=document.documentElement.classList.toggle('dark');safeSet('st_theme',d?'dark':'light')}
+function load(){try{const d=JSON.parse(safeGet(KEY_DATA)||'null');if(d&&Array.isArray(d.accounts))db=d}catch(e){}}
+let suppressAuto=false;
+function save(){safeSet(KEY_DATA,JSON.stringify(db));if(!suppressAuto)markDirty()}
+function acctNames(){return db.accounts.map(a=>a.name).filter(Boolean)}
+function inAcct(name){return account==='전체'||name===account}
+function fxRate(){return db.fx>0?db.fx:1}
+function toKrw(amount,ccy){return ccy==='USD'?amount*fxRate():amount}
+
+function calc(){
+  const hs=db.holdings.filter(h=>inAcct(h.account));
+  let buy=0,evalAmt=0;
+  hs.forEach(h=>{h._buy=toKrw(num(h.avgPrice)*num(h.qty),h.currency);h._eval=toKrw(num(h.price)*num(h.qty),h.currency);buy+=h._buy;evalAmt+=h._eval});
+  const accts=db.accounts.filter(a=>inAcct(a.name));
+  const cashKrw=accts.reduce((s,a)=>s+num(a.cashKrw),0);
+  const cashUsd=accts.reduce((s,a)=>s+num(a.cashUsd),0);
+  const cash=cashKrw+cashUsd*fxRate();
+  const netIn=db.flows.filter(f=>inAcct(f.account)).reduce((s,f)=>s+num(f.net),0);
+  return{hs,buy,evalAmt,pl:evalAmt-buy,rate:buy? (evalAmt-buy)/buy*100:0,netAsset:evalAmt+cash,netIn,cash,cashKrw,cashUsd};
+}
+
+function render(){
+  const names=['전체',...acctNames()];
+  if(!names.includes(account))account='전체';
+  document.getElementById('accountChips').innerHTML=names.map(n=>`<button class="chip ${n===account?'active':''}" onclick="setAccount('${esc(n)}')">${esc(n)}</button>`).join('');
+  const c=calc();
+  const cls=v=>v>0?'up':v<0?'down':'';
+  const sign=v=>(v>0?'+':'')+fmt(v);
+  const maxBuy=Math.max(...c.hs.map(h=>h._buy),0);
+  const sorted=[...c.hs].sort((a,b)=>b._buy-a._buy);
+  document.getElementById('summary').innerHTML=`
+    <div class="sum-grid">
+      <div class="sum-item"><p class="sum-label">평가손익</p><p class="sum-value ${cls(c.pl)}">${sign(c.pl)}원</p></div>
+      <div class="sum-item"><p class="sum-label">평가수익률</p><p class="sum-value ${cls(c.rate)}">${c.rate>0?'+':''}${c.rate.toFixed(2)}%</p></div>
+      <div class="sum-item"><p class="sum-label">순자산총액</p><p class="sum-value">${won(c.netAsset)}</p></div>
+      <div class="sum-item"><p class="sum-label">순입금액</p><p class="sum-value">${won(c.netIn)}</p></div>
+      <div class="sum-item"><p class="sum-label">총매입금액</p><p class="sum-value">${won(c.buy)}</p></div>
+      <div class="sum-item"><p class="sum-label">예수금</p><p class="sum-value">${won(c.cash)}</p>
+        <p class="sum-sub">원화 ${fmt(c.cashKrw)}${c.cashUsd?` · $${fmtPrice(c.cashUsd,'USD')}`:''}${db.fx?` · 환율 ${fmtPrice(db.fx,'USD')}`:''}</p></div>
+    </div>
+    <details class="weight"><summary>종목 비중 (매수금액 기준)</summary>
+      ${sorted.length?sorted.map(h=>`<div class="wrow"><span class="wname">${esc(h.name)}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</span><div class="wbar"><div class="wfill" style="width:${c.buy?h._buy/c.buy*100:0}%"></div></div><span class="wpct">${c.buy?(h._buy/c.buy*100).toFixed(1):'0.0'}%</span></div>`).join(''):'<p class="note">보유 종목이 없어요.</p>'}
+    </details>`;
+  renderHold(c,maxBuy);renderDiv();renderFlow();renderTrade();
+}
+function setAccount(n){account=n;safeSet(KEY_ACCT,n);render()}
+function setTab(t){tab=t;document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));
+  ['Hold','Div','Flow','Trade'].forEach(x=>document.getElementById('view'+x).classList.toggle('hidden',x.toLowerCase()!==t));}
+
+function renderHold(c,maxBuy){
+  const el=document.getElementById('viewHold');
+  if(!c.hs.length){el.innerHTML='<div class="card empty">보유 종목이 없어요.<br>동기화에서 시트를 불러오거나 시트에 입력해 주세요.</div>';return}
+  el.innerHTML='<div class="card">'+c.hs.map((h,i)=>{
+    const ret=num(h.avgPrice)?(num(h.price)-num(h.avgPrice))/num(h.avgPrice)*100:0;
+    const key=h.account+'|'+h.name;
+    const open=expanded.has(key);
+    return `<div class="hrow" onclick="toggleDetail('${esc(key)}')">
+      <div class="hmain"><div class="hname">${esc(h.name)}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</div>
+      <div class="hsub">현재가 ${fmtPrice(num(h.price),h.currency)}${h.currency==='USD'?'$':'원'} · ${fmt(num(h.qty))}주</div></div>
+      <div class="hret ${ret>0?'up':ret<0?'down':''}">${ret>0?'+':''}${ret.toFixed(2)}%</div>
+      <div class="vbar" title="비중"><div class="vfill" style="height:${maxBuy?Math.max(h._buy/maxBuy*100,4):0}%"></div></div>
+    </div>${open?`<div class="hdetail">
+      평균단가 <b>${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}</b> · 매수금액 <b>${won(h._buy)}</b> · 평가금액 <b>${won(h._eval)}</b><br>
+      평가손익 <b class="${h._eval-h._buy>0?'up':h._eval-h._buy<0?'down':''}">${h._eval-h._buy>0?'+':''}${fmt(h._eval-h._buy)}원</b> · 비중 <b>${c.buy?(h._buy/c.buy*100).toFixed(1):'0.0'}%</b>${h.target!==''&&h.target!=null?` · 목표 <b>${num(h.target)}%</b>`:''}
+      <div style="margin-top:6px"><button class="mini-btn danger" onclick="event.stopPropagation();sellAll('${esc(h.account)}','${esc(h.name)}',this)">전량 매도</button></div>
+    </div>`:''}`;
+  }).join('')+'</div>';
+}
+function toggleDetail(k){expanded.has(k)?expanded.delete(k):expanded.add(k);render()}
+function sellAll(acct,name,btn){
+  if(btn.dataset.armed!=='1'){btn.dataset.armed='1';btn.textContent='정말 전량 매도?';setTimeout(()=>{btn.dataset.armed='';btn.textContent='전량 매도'},3500);return}
+  const i=db.holdings.findIndex(h=>h.account===acct&&h.name===name);if(i<0)return;
+  const h=db.holdings[i];
+  const a=db.accounts.find(x=>x.name===acct);
+  if(a){const amt=num(h.price)*num(h.qty);if(h.currency==='USD')a.cashUsd=num(a.cashUsd)+amt;else a.cashKrw=num(a.cashKrw)+amt}
+  db.holdings.splice(i,1);save();render();
+}
+
+function renderDiv(){
+  const el=document.getElementById('viewDiv');
+  const rows=db.dividends.filter(d=>inAcct(d.account));
+  const years=[...new Set(rows.map(d=>normDate(d.date).slice(0,4)))].sort().reverse();
+  if(!years.length){el.innerHTML='<div class="card empty">배당 기록이 없어요.</div>';return}
+  if(!divYear||!years.includes(divYear))divYear=years[0];
+  const map={};
+  rows.filter(d=>normDate(d.date).startsWith(divYear)).forEach(d=>{
+    const k=(account==='전체'?d.account+' · ':'')+d.name;
+    map[k]=map[k]||{months:Array(12).fill(0),total:0};
+    const m=+normDate(d.date).slice(5,7)-1;const amt=num(d.krw);
+    if(m>=0&&m<12)map[k].months[m]+=amt;map[k].total+=amt;
+  });
+  const keys=Object.keys(map).sort((a,b)=>map[b].total-map[a].total);
+  const totM=Array(12).fill(0);let tot=0;
+  keys.forEach(k=>{map[k].months.forEach((v,i)=>totM[i]+=v);tot+=map[k].total});
+  const cell=v=>v?fmt(v):'-';
+  el.innerHTML=`<div class="card">
+    <div class="year-chips">${years.map(y=>`<button class="chip ${y===divYear?'active':''}" onclick="divYear='${y}';render()">${y}년</button>`).join('')}</div>
+    <p class="sec-title">종목별 월 배당 (원)</p>
+    <div class="tbl-wrap"><table><tr><th>종목</th>${Array.from({length:12},(_,i)=>`<th>${i+1}월</th>`).join('')}<th>연간</th></tr>
+    ${keys.map(k=>`<tr><td>${esc(k)}</td>${map[k].months.map(v=>`<td>${cell(v)}</td>`).join('')}<td><b>${fmt(map[k].total)}</b></td></tr>`).join('')}
+    <tr><td>합계</td>${totM.map(v=>`<td><b>${cell(v)}</b></td>`).join('')}<td><b>${fmt(tot)}</b></td></tr>
+    </table></div></div>`;
+}
+
+function parseFlowExpr(s){
+  s=String(s||'').replace(/,/g,'').trim();if(s.startsWith('='))s=s.slice(1);
+  if(!/^[0-9+\-\s.]+$/.test(s))return null;
+  const terms=s.match(/[+-]?[^+-]+/g);if(!terms)return null;
+  let dep=0,wd=0;
+  for(const t of terms){const v=Number(t);if(isNaN(v))return null;if(v>=0)dep+=v;else wd+=-v}
+  return{dep,wd,net:dep-wd};
+}
+function renderFlow(){
+  const el=document.getElementById('viewFlow');
+  const rows=db.flows.filter(f=>inAcct(f.account)).slice().sort((a,b)=>normDate(b.date).localeCompare(normDate(a.date)));
+  if(!rows.length){el.innerHTML='<div class="card empty">입출금 기록이 없어요.</div>';return}
+  const years={};
+  rows.forEach(f=>{const y=normDate(f.date).slice(0,4),m=+normDate(f.date).slice(5,7)-1;
+    years[y]=years[y]||{dep:Array(12).fill(0),wd:Array(12).fill(0)};
+    if(m>=0&&m<12){years[y].dep[m]+=num(f.dep);years[y].wd[m]+=num(f.wd)}});
+  const ys=Object.keys(years).sort().reverse();
+  let cum=0;const cumByYear={};
+  [...ys].reverse().forEach(y=>{cum+=years[y].dep.reduce((a,b)=>a+b,0)-years[y].wd.reduce((a,b)=>a+b,0);cumByYear[y]=cum});
+  const man=v=>v?fmt(Math.round(v/10000)):'-';
+  el.innerHTML=`<div class="card"><p class="sec-title">연도별 월 입출금 (만원)</p>
+    <div class="tbl-wrap"><table><tr><th>연도</th>${Array.from({length:12},(_,i)=>`<th>${i+1}월</th>`).join('')}<th>순입금</th><th>누적</th></tr>
+    ${ys.map(y=>{const d=years[y].dep.reduce((a,b)=>a+b,0),w=years[y].wd.reduce((a,b)=>a+b,0);
+      return `<tr><td>${y}</td>${years[y].dep.map((v,i)=>`<td>${man(v)}${years[y].wd[i]?`<br><span class="down">-${man(years[y].wd[i])}</span>`:''}</td>`).join('')}<td><b>${fmt(d-w)}</b></td><td>${fmt(cumByYear[y])}</td></tr>`}).join('')}
+    </table></div></div>
+    <div class="card"><p class="sec-title">전체 내역</p>
+    ${rows.map(f=>`<div class="list-row"><div><div>${esc(f.account)}${f.memo?` · ${esc(f.memo)}`:''}</div><div class="list-sub">${esc(normDate(f.date))}</div></div>
+      <div class="amount ${num(f.net)>=0?'up':'down'}">${num(f.net)>=0?'+':''}${fmt(num(f.net))}원
+      ${num(f.dep)&&num(f.wd)?`<div class="list-sub">입금 ${fmt(num(f.dep))} · 출금 ${fmt(num(f.wd))}</div>`:''}</div></div>`).join('')}
+    </div>`;
+}
+
+function renderTrade(){
+  const el=document.getElementById('viewTrade');
+  const rows=db.trades.filter(t=>inAcct(t.account)).slice().sort((a,b)=>normDate(b.date).localeCompare(normDate(a.date)));
+  if(!rows.length){el.innerHTML='<div class="card empty">매매 기록이 없어요.</div>';return}
+  // 이동평균 실현손익 (계좌·종목·통화별, 날짜순)
+  const state={},realized={};
+  db.trades.slice().sort((a,b)=>normDate(a.date).localeCompare(normDate(b.date))).forEach(t=>{
+    const k=t.account+'|'+t.name+'|'+t.currency;
+    state[k]=state[k]||{qty:0,avg:0};realized[k]=realized[k]||0;
+    const q=num(t.qty),p=num(t.price),fee=num(t.fee);
+    if(t.type==='매수'){const nq=state[k].qty+q;state[k].avg=nq?(state[k].avg*state[k].qty+p*q+fee)/nq:0;state[k].qty=nq}
+    else{realized[k]+=p*q-state[k].avg*q-fee;state[k].qty-=q}
+  });
+  const rkeys=Object.keys(realized).filter(k=>realized[k]!==0&&inAcct(k.split('|')[0]));
+  el.innerHTML=`${rkeys.length?`<div class="card"><p class="sec-title">실현손익 (이동평균법)</p>
+    ${rkeys.map(k=>{const[a,n,ccy]=k.split('|');const v=toKrw(realized[k],ccy);
+      return `<div class="list-row"><div>${esc(n)}<div class="list-sub">${esc(a)}</div></div><div class="amount ${v>0?'up':v<0?'down':''}">${v>0?'+':''}${fmt(v)}원</div></div>`}).join('')}</div>`:''}
+    <div class="card"><p class="sec-title">매매 내역</p>
+    ${rows.slice(0,100).map(t=>`<div class="list-row"><div><div>${esc(t.name)} <span class="list-sub">${esc(t.account)}</span></div>
+      <div class="list-sub">${esc(normDate(t.date))} · ${esc(t.type)} ${fmt(num(t.qty))}주 × ${fmtPrice(num(t.price),t.currency)}${t.currency==='USD'?'$':'원'}${t.memo?` · ${esc(t.memo)}`:''}</div></div>
+      <div class="amount">${fmt(toKrw(num(t.qty)*num(t.price),t.currency))}원</div></div>`).join('')}
+    ${rows.length>100?`<p class="note">최근 100건만 표시합니다. 전체 ${rows.length}건</p>`:''}</div>`;
+}
+
+// ---------- 기록 추가 ----------
+function openAdd(){
+  const names=acctNames();
+  if(!names.length){alert('먼저 동기화에서 시트를 불러와 주세요.');openSync();return}
+  const defAcct=account!=='전체'?account:names[0];
+  const acctOpts=names.map(n=>`<option ${n===defAcct?'selected':''}>${esc(n)}</option>`).join('');
+  const body=document.getElementById('addBody');
+  if(tab==='div'){
+    document.getElementById('addTitle').textContent='배당 기록 추가';
+    body.innerHTML=`
+      <label class="fl">계좌</label><select id="aAcct">${acctOpts}</select>
+      <label class="fl">날짜</label><input id="aDate" type="date" value="${today()}">
+      <label class="fl">종목명</label><input id="aName" type="text" placeholder="종목명">
+      <div class="grid2"><div><label class="fl">통화</label><select id="aCcy"><option>KRW</option><option>USD</option></select></div>
+      <div><label class="fl">금액</label><input id="aAmt" type="number" inputmode="decimal" placeholder="0"></div></div>
+      <label class="check"><input id="aCash" type="checkbox" checked><span>예수금에 반영 (이미 잔액에 들어 있는 과거 배당이면 해제하세요)</span></label>
+      <button class="btn primary" onclick="saveDiv()">저장</button>`;
+  }else if(tab==='flow'){
+    document.getElementById('addTitle').textContent='입출금 기록 추가';
+    body.innerHTML=`
+      <label class="fl">계좌</label><select id="aAcct">${acctOpts}</select>
+      <label class="fl">날짜</label><input id="aDate" type="date" value="${today()}">
+      <label class="fl">금액 (원) · =입금-출금 수식 가능</label>
+      <input id="aAmt" type="text" inputmode="numeric" placeholder="=1,000,000-300,000" oninput="flowPreview()">
+      <p id="aPrev" class="note"></p>
+      <label class="fl">메모</label><input id="aMemo" type="text">
+      <label class="check"><input id="aCash" type="checkbox" checked><span>원화 예수금에 반영 (과거 기록이면 해제하세요)</span></label>
+      <button class="btn primary" onclick="saveFlow()">저장</button>`;
+  }else if(tab==='trade'){
+    document.getElementById('addTitle').textContent='매매 기록 추가';
+    body.innerHTML=`
+      <label class="fl">계좌</label><select id="aAcct">${acctOpts}</select>
+      <label class="fl">날짜</label><input id="aDate" type="date" value="${today()}">
+      <label class="fl">종목명</label><input id="aName" type="text">
+      <div class="grid2"><div><label class="fl">구분</label><select id="aType"><option>매수</option><option>매도</option></select></div>
+      <div><label class="fl">통화</label><select id="aCcy"><option>KRW</option><option>USD</option></select></div></div>
+      <div class="grid2"><div><label class="fl">수량</label><input id="aQty" type="number" inputmode="numeric"></div>
+      <div><label class="fl">단가</label><input id="aPrice" type="number" inputmode="decimal"></div></div>
+      <label class="fl">수수료·세금</label><input id="aFee" type="number" inputmode="decimal" placeholder="0">
+      <p class="note">보유 종목 수량·평균단가는 시트 보유종목 탭에서 관리합니다. 매매 기록은 실현손익 계산용이에요.</p>
+      <button class="btn primary" onclick="saveTrade()">저장</button>`;
+  }else{
+    document.getElementById('addTitle').textContent='예수금 수정';
+    body.innerHTML=`
+      <label class="fl">계좌</label><select id="aAcct" onchange="fillCash()">${acctOpts}</select>
+      <label class="fl">원화 예수금</label><input id="aCashKrw" type="number" inputmode="numeric">
+      <label class="fl">달러 예수금</label><input id="aCashUsd" type="number" inputmode="decimal">
+      <p class="note">종목 추가·수정은 시트 보유종목 탭에서 하시면 동기화로 가져옵니다.</p>
+      <button class="btn primary" onclick="saveCash()">저장</button>`;
+    fillCash();
+  }
+  document.getElementById('addModal').classList.remove('hidden');
+}
+function closeAdd(){document.getElementById('addModal').classList.add('hidden')}
+function fillCash(){const a=db.accounts.find(x=>x.name===document.getElementById('aAcct').value);
+  document.getElementById('aCashKrw').value=a?num(a.cashKrw):'';document.getElementById('aCashUsd').value=a?num(a.cashUsd):''}
+function saveCash(){const a=db.accounts.find(x=>x.name===document.getElementById('aAcct').value);if(!a)return;
+  a.cashKrw=num(document.getElementById('aCashKrw').value);a.cashUsd=num(document.getElementById('aCashUsd').value);
+  save();closeAdd();render()}
+function saveDiv(){
+  const name=document.getElementById('aName').value.trim(),amt=num(document.getElementById('aAmt').value);
+  if(!name||!amt){alert('종목명과 금액을 입력해 주세요.');return}
+  const acct=document.getElementById('aAcct').value,ccy=document.getElementById('aCcy').value;
+  db.dividends.unshift({account:acct,date:document.getElementById('aDate').value||today(),name,currency:ccy,amount:amt,krwManual:'',krw:toKrw(amt,ccy),memo:''});
+  if(document.getElementById('aCash').checked){const a=db.accounts.find(x=>x.name===acct);
+    if(a){if(ccy==='USD')a.cashUsd=num(a.cashUsd)+amt;else a.cashKrw=num(a.cashKrw)+amt}}
+  save();closeAdd();render();
+}
+function flowPreview(){const p=parseFlowExpr(document.getElementById('aAmt').value);
+  document.getElementById('aPrev').textContent=p?`입금 ${fmt(p.dep)}원 · 출금 ${fmt(p.wd)}원 · 순금액 ${fmt(p.net)}원`:'형식을 확인해 주세요. 예: =1,000,000-300,000'}
+function saveFlow(){
+  const raw=document.getElementById('aAmt').value.trim();const p=parseFlowExpr(raw);
+  if(!p||(p.dep===0&&p.wd===0)){alert('금액을 입력해 주세요. 예: =1,000,000-300,000');return}
+  const acct=document.getElementById('aAcct').value;
+  const formula=raw.startsWith('=')||/[+-]/.test(raw.replace(/^-/,''))?('='+raw.replace(/^=/,'').replace(/,/g,'')):String(p.net);
+  db.flows.unshift({account:acct,date:document.getElementById('aDate').value||today(),formula,dep:p.dep,wd:p.wd,net:p.net,memo:document.getElementById('aMemo').value.trim()});
+  if(document.getElementById('aCash').checked){const a=db.accounts.find(x=>x.name===acct);if(a)a.cashKrw=num(a.cashKrw)+p.net}
+  save();closeAdd();render();
+}
+function saveTrade(){
+  const name=document.getElementById('aName').value.trim();
+  if(!name||!num(document.getElementById('aQty').value)){alert('종목명과 수량을 입력해 주세요.');return}
+  db.trades.unshift({account:document.getElementById('aAcct').value,date:document.getElementById('aDate').value||today(),name,code:'',market:'',currency:document.getElementById('aCcy').value,type:document.getElementById('aType').value,qty:num(document.getElementById('aQty').value),price:num(document.getElementById('aPrice').value),fee:num(document.getElementById('aFee').value),memo:''});
+  save();closeAdd();render();
+}
+
+// ---------- 동기화 ----------
+let autoTimer=null,syncing=false;
+function syncReady(){return safeGet(KEY_READY)==='1'}
+function isDirty(){return safeGet(KEY_DIRTY)==='1'}
+function setSyncState(t,color){const el=document.getElementById('syncState');el.textContent=t;el.style.color=color||''}
+function refreshSyncState(){
+  if(!safeGet(KEY_URL))setSyncState('동기화 미연결','#94a3b8');
+  else if(!syncReady())setSyncState('동기화 첫 불러오기 필요','#d97706');
+  else if(isDirty())setSyncState('동기화 반영 대기·실패','#e11d48');
+  else setSyncState('동기화됨','#0d9488');
+}
+function markDirty(){safeSet(KEY_DIRTY,'1');refreshSyncState();scheduleAutoPush()}
+function scheduleAutoPush(){if(!safeGet(KEY_URL)||!syncReady())return;clearTimeout(autoTimer);autoTimer=setTimeout(()=>pushSheet(true),1500)}
+function setStatus(t){document.getElementById('syncStatus').textContent=t}
+function openSync(){document.getElementById('scriptUrl').value=safeGet(KEY_URL)||'';document.getElementById('syncModal').classList.remove('hidden')}
+function closeSync(){document.getElementById('syncModal').classList.add('hidden')}
+function saveScriptUrl(){
+  const v=document.getElementById('scriptUrl').value.trim();
+  if(v!==(safeGet(KEY_URL)||'')){safeSet(KEY_READY,'0');safeSet(KEY_SYNC_AT,'')}
+  safeSet(KEY_URL,v);refreshSyncState();
+  setStatus(syncReady()?'웹 앱 URL을 저장했어요.':'웹 앱 URL을 저장했어요. 시트에서 불러오기부터 눌러 주세요.');
+}
+function scriptUrl(){return (safeGet(KEY_URL)||document.getElementById('scriptUrl').value||'').trim()}
+function refreshData(){if(syncReady()&&!isDirty())pullSheet(true);else if(isDirty())scheduleAutoPush();else openSync()}
+async function fetchSheet(url){const res=await fetch(url);const data=await res.json();if(!data||!Array.isArray(data.accounts))throw new Error('형식이 올바르지 않아요.');return data}
+async function pullSheet(auto){
+  const url=scriptUrl();
+  if(!url){if(!auto)setStatus('먼저 웹 앱 URL을 저장해 주세요.');return}
+  if(auto&&!syncReady())return;
+  if(auto&&isDirty()){scheduleAutoPush();return}
+  if(!auto&&db.accounts.length&&!confirm('시트 내용으로 이 기기 데이터를 덮어쓸까요?'))return;
+  if(!auto)setStatus('시트에서 불러오는 중...');
+  try{
+    const data=await fetchSheet(url);
+    if(!data.accounts.length&&db.accounts.length){setStatus('시트가 비어 있어 불러오기를 중단했어요.');return}
+    const lastAt=safeGet(KEY_SYNC_AT)||'';
+    if(auto&&data.updatedAt&&lastAt&&data.updatedAt<=lastAt&&db.accounts.length){refreshSyncState();return}
+    db={fx:num(data.fx),accounts:data.accounts,holdings:data.holdings||[],dividends:data.dividends||[],flows:data.flows||[],trades:data.trades||[]};
+    suppressAuto=true;save();suppressAuto=false;
+    safeSet(KEY_READY,'1');safeSet(KEY_DIRTY,'0');safeSet(KEY_SYNC_AT,data.updatedAt||new Date().toISOString());
+    render();refreshSyncState();if(!auto)closeSync();
+  }catch(e){setSyncState('동기화 불러오기 실패','#e11d48');if(!auto)setStatus('불러오기 실패: '+e.message)}
+}
+async function pushSheet(auto){
+  const url=scriptUrl();
+  if(!url){if(!auto)setStatus('먼저 웹 앱 URL을 저장해 주세요.');return}
+  if(auto&&!syncReady())return;
+  if(syncing){scheduleAutoPush();return}
+  // 충돌 확인: 시트가 마지막 동기화 이후 바뀌었으면 덮지 않음
+  try{
+    const remote=await fetchSheet(url);
+    const lastAt=safeGet(KEY_SYNC_AT)||'';
+    if(remote.updatedAt&&lastAt&&remote.updatedAt>lastAt){
+      setSyncState('동기화 확인 필요 · 시트와 앱이 모두 바뀜','#e11d48');
+      if(!auto)setStatus('시트와 앱이 모두 바뀌어 자동 반영을 멈췄어요. 최신 쪽을 골라 불러오기 또는 반영을 다시 눌러 주세요.');
+      if(auto)return;
+      if(!confirm('시트 내용이 앱보다 최신입니다. 그래도 앱 내용으로 시트를 덮을까요?'))return;
+    }
+  }catch(e){if(auto){setSyncState('동기화 반영 실패','#e11d48');return}}
+  if(!auto&&syncReady()&&!confirm('앱 내용으로 시트를 덮어쓸까요?'))return;
+  syncing=true;setSyncState('동기화 반영 중...','#d97706');
+  if(!auto)setStatus('시트에 반영하는 중...');
+  const updatedAt=new Date().toISOString();
+  try{
+    await fetch(url,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:JSON.stringify({...db,updatedAt})});
+    safeSet(KEY_READY,'1');safeSet(KEY_DIRTY,'0');safeSet(KEY_SYNC_AT,updatedAt);
+    refreshSyncState();if(!auto)setStatus('반영 요청 완료. 시트에서 확인해 보세요.');
+  }catch(e){safeSet(KEY_DIRTY,'1');setSyncState('동기화 반영 실패','#e11d48');if(!auto)setStatus('반영 실패: '+e.message)}
+  finally{syncing=false}
+}
+function copyScriptCode(){
+  const code=SCRIPT_CODE;
+  navigator.clipboard.writeText(code).then(()=>setStatus('Apps Script 코드를 복사했어요. stock 시트 > 확장 프로그램 > Apps Script에 붙여넣으세요.'));
+}
+const SCRIPT_CODE = `// 증권 계좌 앱 동기화 (stock 시트용)
+function sh_(name){return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name)}
+function fmtDate_(v){return v instanceof Date?Utilities.formatDate(v,'Asia/Seoul','yyyy-MM-dd'):String(v||'')}
+function rows_(name,cols){
+  const sh=sh_(name);if(!sh)return[];
+  const last=sh.getLastRow();if(last<3)return[];
+  return sh.getRange(3,1,last-2,cols).getValues();
+}
+function doGet(){
+  const cfg=sh_('설정');
+  const fx=cfg?Number(cfg.getRange('B1').getValue())||0:0;
+  const accounts=[];
+  if(cfg){const last=cfg.getLastRow();
+    if(last>=5){const vals=cfg.getRange(5,1,last-4,3).getValues();
+      for(let i=0;i<vals.length;i++){const r=vals[i];if(!r[0])break;
+        accounts.push({name:String(r[0]),cashKrw:Number(r[1])||0,cashUsd:Number(r[2])||0});}}}
+  const holdings=rows_('보유종목',13).filter(r=>r[0]&&r[2]).map(r=>({
+    account:String(r[0]),order:r[1],name:String(r[2]),code:String(r[3]||''),market:String(r[4]||''),
+    currency:String(r[5]||'KRW'),qty:Number(r[6])||0,avgPrice:Number(r[7])||0,
+    price:Number(r[10])||Number(r[9])||Number(r[8])||0,priceManual:r[9],target:r[11],memo:String(r[12]||'')}));
+  const dividends=rows_('배당',9).filter(r=>r[0]&&r[1]).map(r=>({
+    account:String(r[0]),date:fmtDate_(r[1]),name:String(r[2]||''),currency:String(r[3]||'KRW'),
+    amount:Number(r[4])||0,krw:Number(r[7])||Number(r[6])||Number(r[5])||0,krwManual:r[6],memo:String(r[8]||'')}));
+  const flowSh=sh_('입출금');let flows=[];
+  if(flowSh&&flowSh.getLastRow()>=3){
+    const n=flowSh.getLastRow()-2;
+    const vals=flowSh.getRange(3,1,n,7).getValues();
+    const forms=flowSh.getRange(3,3,n,1).getFormulas();
+    flows=vals.map((r,i)=>({r,f:forms[i][0]})).filter(x=>x.r[0]&&x.r[1]).map(x=>({
+      account:String(x.r[0]),date:fmtDate_(x.r[1]),formula:x.f||String(x.r[2]||''),
+      dep:Number(x.r[3])||0,wd:Number(x.r[4])||0,net:Number(x.r[5])||0,memo:String(x.r[6]||'')}));
+  }
+  const trades=rows_('매매',11).filter(r=>r[0]&&r[1]).map(r=>({
+    account:String(r[0]),date:fmtDate_(r[1]),name:String(r[2]||''),code:String(r[3]||''),market:String(r[4]||''),
+    currency:String(r[5]||'KRW'),type:String(r[6]||'매수'),qty:Number(r[7])||0,price:Number(r[8])||0,
+    fee:Number(r[9])||0,memo:String(r[10]||'')}));
+  const updatedAt=PropertiesService.getScriptProperties().getProperty('updatedAt')||'';
+  return ContentService.createTextOutput(JSON.stringify({fx,accounts,holdings,dividends,flows,trades,updatedAt}))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+function writeRows_(name,startRow,colRanges,rows){
+  const sh=sh_(name);if(!sh)return;
+  const last=Math.max(sh.getLastRow(),startRow);
+  colRanges.forEach(function(cr){
+    sh.getRange(startRow,cr[0],last-startRow+1,cr[1]).clearContent();
+  });
+  if(!rows.length)return;
+  colRanges.forEach(function(cr){
+    const vals=rows.map(function(r){return r.slice(cr[2],cr[2]+cr[1])});
+    sh.getRange(startRow,cr[0],rows.length,cr[1]).setValues(vals);
+  });
+}
+function doPost(e){
+  const d=JSON.parse(e.postData.contents);
+  // 보유종목: 입력 열만 (현재가 자동/최종 수식 열 보존)
+  writeRows_('보유종목',3,[[1,8,0],[10,1,8],[12,2,9]],
+    (d.holdings||[]).map(h=>[h.account,h.order||'',h.name,h.code||'',h.market||'',h.currency||'KRW',h.qty||0,h.avgPrice||0,h.priceManual||'',h.target==null?'':h.target,h.memo||'']));
+  // 배당: 환산 자동/최종 수식 열 보존
+  writeRows_('배당',3,[[1,5,0],[7,1,5],[9,1,6]],
+    (d.dividends||[]).map(x=>[x.account,x.date,x.name,x.currency||'KRW',x.amount||0,x.krwManual||'',x.memo||'']));
+  // 입출금: 자동 합계 수식 열 보존, 금액은 수식 문자열 그대로
+  writeRows_('입출금',3,[[1,3,0],[7,1,3]],
+    (d.flows||[]).map(f=>[f.account,f.date,f.formula||f.net||0,f.memo||'']));
+  // 매매
+  writeRows_('매매',3,[[1,11,0]],
+    (d.trades||[]).map(t=>[t.account,t.date,t.name,t.code||'',t.market||'',t.currency||'KRW',t.type||'매수',t.qty||0,t.price||0,t.fee||0,t.memo||'']));
+  // 설정: 계좌 이름·예수금만 (환율·투자총액 수식 보존)
+  const cfg=sh_('설정');
+  if(cfg&&d.accounts){
+    cfg.getRange(5,1,13,3).clearContent();
+    if(d.accounts.length)cfg.getRange(5,1,d.accounts.length,3)
+      .setValues(d.accounts.map(a=>[a.name,a.cashKrw||0,a.cashUsd||0]));
+  }
+  if(d.updatedAt)PropertiesService.getScriptProperties().setProperty('updatedAt',d.updatedAt);
+  return ContentService.createTextOutput(JSON.stringify({ok:true})).setMimeType(ContentService.MimeType.JSON);
+}`;
+
+load();render();refreshSyncState();
+if(syncReady()){if(isDirty())scheduleAutoPush();else pullSheet(true)}
+window.addEventListener('online',()=>{if(isDirty())scheduleAutoPush()});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
