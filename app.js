@@ -50,7 +50,8 @@ function calc(){
   const cash=cashKrw+cashUsd*fxRate();
   const netIn=db.flows.filter(f=>inAcct(f.account)).reduce((s,f)=>s+num(f.net),0);
   const divTotal=db.dividends.filter(d=>inAcct(d.account)).reduce((s,d)=>s+num(d.krw),0);
-  return{hs,buy,evalAmt,pl:evalAmt-buy,rate:buy? (evalAmt-buy)/buy*100:0,netAsset:evalAmt+cash,netIn,cash,cashKrw,cashUsd,divTotal};
+  const netAsset=evalAmt+cash,totalPl=netAsset-netIn;
+  return{hs,buy,evalAmt,pl:evalAmt-buy,rate:buy? (evalAmt-buy)/buy*100:0,netAsset,netIn,totalPl,totalRate:netIn>0?totalPl/netIn*100:null,cash,cashKrw,cashUsd,divTotal};
 }
 
 function render(){
@@ -64,7 +65,8 @@ function render(){
   document.getElementById('summary').innerHTML=`
     <div class="sum-grid">
       <div class="sum-item"><p class="sum-label">평가손익</p><p class="sum-value ${cls(c.pl)}">${sign(c.pl)}원</p></div>
-      <div class="sum-item"><p class="sum-label">평가수익률</p><p class="sum-value ${cls(c.rate)}">${c.rate>0?'+':''}${c.rate.toFixed(2)}%</p></div>
+      <div class="sum-item"><p class="sum-label">평가수익률</p><p class="sum-value ${cls(c.rate)}">${c.rate>0?'+':''}${c.rate.toFixed(2)}%</p>
+        <p class="sum-sub">총수익률 <span class="${cls(c.totalPl)}">${c.totalRate==null?'-':(c.totalRate>0?'+':'')+c.totalRate.toFixed(2)+'%'}</span> · 총손익 <span class="${cls(c.totalPl)}">${sign(c.totalPl)}원</span></p></div>
       <div class="sum-item"><p class="sum-label">순자산총액</p><p class="sum-value">${won(c.netAsset)}</p></div>
       <div class="sum-item"><p class="sum-label">순입금액</p><p class="sum-value">${won(c.netIn)}</p></div>
       <div class="sum-item"><p class="sum-label">총매입금액</p><p class="sum-value">${won(c.buy)}</p></div>
