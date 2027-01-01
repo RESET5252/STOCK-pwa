@@ -115,7 +115,7 @@ function pensionRiskHtml(){
     const pct=total?riskEval/total*100:0;
     const buyable=Math.max(0,Math.min(cash,total*0.7-riskEval));
     const over=pct>70;
-    return `<div class="pension-risk"><div class="wrow"><span class="wname">${account==='전체'?esc(a.name)+' ':''}위험자산 (한도 70% · 평가액 기준)</span><span class="wpct ${over?'down':''}">${pct.toFixed(1)}%</span></div><div class="wrow"><span class="wname">예수금 중 위험자산 매수 가능액</span><span class="wpct">${won(buyable)}</span></div></div>`;
+    return `<div class="wrow pension-risk"><span class="wname">${account==='전체'?esc(a.name)+' ':''}위험자산 <strong class="${over?'down':''}">${pct.toFixed(1)}%</strong></span><span class="wpct">위험자산 가능금액 ${won(buyable)}</span></div>`;
   }).join('');
   return `<div class="pension-box">${rows}</div>`;
 }
