@@ -480,8 +480,7 @@ async function pullSheet(auto){
   try{
     const data=await fetchSheet(url);
     if(!data.accounts.length&&db.accounts.length){setStatus('시트가 비어 있어 불러오기를 중단했어요.');return}
-    const lastAt=safeGet(KEY_SYNC_AT)||'';
-    if(auto&&data.updatedAt&&lastAt&&data.updatedAt<=lastAt&&db.accounts.length){refreshSyncState();return}
+    // 시트에서 직접 고친 내용은 updatedAt이 바뀌지 않으므로, 불러올 때는 항상 시트 내용을 적용한다.
     db={fx:num(data.fx),accounts:data.accounts,holdings:data.holdings||[],dividends:data.dividends||[],flows:data.flows||[],trades:data.trades||[]};
     normalizeDates();
     suppressAuto=true;save();suppressAuto=false;
