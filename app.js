@@ -539,12 +539,25 @@ function divAmountFormat_(sh,row){
   const v=cell.getValue();
   if(typeof v==='number')cell.setValue(ccy==='USD'?Math.round(v*100)/100:Math.round(v));
 }
+// 매매 단가(I열)·수수료(J열)도 통화(F열)에 맞춰 USD 소수점 2자리, KRW 정수.
+function tradeAmountFormat_(sh,row){
+  const ccy=String(sh.getRange(row,6).getValue()||'KRW');
+  [9,10].forEach(function(col){
+    const cell=sh.getRange(row,col);
+    cell.setNumberFormat(ccy==='USD'?'#,##0.00':'#,##0');
+    const v=cell.getValue();
+    if(typeof v==='number')cell.setValue(ccy==='USD'?Math.round(v*100)/100:Math.round(v));
+  });
+}
 function onEdit(e){
   const sh=e.range.getSheet();
-  if(sh.getName()!=='배당')return;
   const col=e.range.getColumn(),row=e.range.getRow();
-  if(row<3||(col!==4&&col!==5))return;
-  for(let r=row;r<row+e.range.getNumRows();r++)divAmountFormat_(sh,r);
+  if(row<3)return;
+  if(sh.getName()==='배당'&&(col===4||col===5)){
+    for(let r=row;r<row+e.range.getNumRows();r++)divAmountFormat_(sh,r);
+  }else if(sh.getName()==='매매'&&(col===6||col===9||col===10)){
+    for(let r=row;r<row+e.range.getNumRows();r++)tradeAmountFormat_(sh,r);
+  }
 }
 function doGet(){
   const cfg=sh_('설정');
@@ -608,6 +621,12 @@ function doPost(e){
   // 매매
   writeRows_('매매',3,[[1,11,0]],
     (d.trades||[]).map(t=>[t.account,t.date,t.name,t.code||'',t.market||'',t.currency||'KRW',t.type||'매수',t.qty||0,t.price||0,t.fee||0,t.memo||'']));
+  const tradeSh=sh_('매매');
+  if(tradeSh)(d.trades||[]).forEach(function(t,i){
+    const fmt=t.currency==='USD'?'#,##0.00':'#,##0';
+    tradeSh.getRange(3+i,9).setNumberFormat(fmt);
+    tradeSh.getRange(3+i,10).setNumberFormat(fmt);
+  });
   // 설정: 계좌 이름·예수금만 (환율·투자총액 수식 보존)
   const cfg=sh_('설정');
   if(cfg&&d.accounts){
