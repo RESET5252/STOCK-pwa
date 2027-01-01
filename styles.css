@@ -30,6 +30,9 @@ main{padding-top:14px}
 details.weight{margin-top:12px;border-top:1px solid var(--border);padding-top:10px}
 details.weight summary{font-size:12px;font-weight:800;color:var(--accent);cursor:pointer}
 .wrow{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px}
+.pension-box{margin-top:12px;padding-top:10px;border-top:1px solid var(--border)}
+.pension-risk{margin-top:4px}
+.pension-risk .wpct{white-space:nowrap}
 .wname{width:38%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 .wbar{position:relative;flex:1;height:18px;background:var(--bar-track);border-radius:5px}
 .wfill{height:100%;background:var(--accent);border-radius:5px}

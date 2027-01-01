@@ -97,6 +97,28 @@ function calc(){
   return{hs,pastHs,buy,evalAmt,pl:evalAmt-buy,rate:buy? (evalAmt-buy)/buy*100:0,netAsset,netIn,totalPl,totalRate:netIn>0?totalPl/netIn*100:null,cash,cashKrw,cashUsd,divTotal};
 }
 
+// IRP·DC 안전자산 분류: 채권혼합·적격 TDF·금리형(머니마켓·KOFR·CD금리)·채권형은 안전자산,
+// 그 외 주식형·커버드콜 등은 위험자산으로 본다.
+function isSafeAsset(name){
+  return /채권혼합|TDF.*적격|머니마켓|KOFR|CD금리|종합채권|국고채|회사채|발행어음/i.test(name||'');
+}
+function isPensionAccount(name){return /(IRP|DC)/i.test(name||'')}
+function pensionRiskHtml(){
+  const targets=db.accounts.filter(a=>isPensionAccount(a.name)&&(account==='전체'||a.name===account));
+  if(!targets.length)return '';
+  const rows=targets.map(a=>{
+    const hs=db.holdings.filter(h=>h.account===a.name&&num(h.qty)>0);
+    const evalAmt=hs.reduce((s,h)=>s+toKrw(num(h.price)*num(h.qty),h.currency),0);
+    const riskEval=hs.filter(h=>!isSafeAsset(h.name)).reduce((s,h)=>s+toKrw(num(h.price)*num(h.qty),h.currency),0);
+    const cash=num(a.cashKrw)+num(a.cashUsd)*fxRate();
+    const total=evalAmt+cash;
+    const pct=total?riskEval/total*100:0;
+    const buyable=Math.max(0,Math.min(cash,total*0.7-riskEval));
+    const over=pct>70;
+    return `<div class="wrow pension-risk"><span class="wname">${account==='전체'?esc(a.name)+' ':''}위험자산 <strong class="${over?'down':''}">${pct.toFixed(1)}%</strong> <span class="list-sub">(한도 70% · 평가액 기준)</span></span><span class="wpct">예수금 중 매수 가능 ${won(buyable)}</span></div>`;
+  }).join('');
+  return `<div class="pension-box">${rows}</div>`;
+}
 function render(){
   const names=['전체',...acctNames()];
   if(!names.includes(account))account='전체';
@@ -133,6 +155,7 @@ function render(){
       <div class="sum-item"><p class="sum-label">예수금</p><p class="sum-value">${won(c.cash)}</p>
         <p class="sum-sub">원화 ${fmt(c.cashKrw)}${c.cashUsd?` · $${fmtPrice(c.cashUsd,'USD')}`:''}${db.fx?` · 환율 ${fmtPrice(db.fx,'USD')}`:''}</p></div>
     </div>
+    ${pensionRiskHtml()}
     <details class="weight"><summary>종목 비중 (매수금액 기준)</summary>
       ${targetSumHtml}
       ${c.hs.length?c.hs.map(h=>{const pct=c.buy?h._buy/c.buy*100:0;const target=targetPct(h.target);const scale=barScale(pct,target,maxPct);return `<div class="wrow"><span class="wname">${esc(h.name)}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</span><div class="wbar" title="실제 비중${target!=null?' · 표시선은 목표 비중':''}"><div class="wfill" style="width:${clampPct(pct/scale*100)}%;background:${h._color}"></div>${target!=null?`<span class="wtick" style="left:${clampPct(target/scale*100)}%"></span>`:''}</div><span class="wpct">${pct.toFixed(1)}%</span></div>`}).join('')+'<p class="note weight-note">막대는 실제 비중, 표시선은 목표 비중이에요. 눈금은 목표에 맞춰 조정됩니다.</p>':'<p class="note">보유 종목이 없어요.</p>'}
