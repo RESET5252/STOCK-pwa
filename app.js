@@ -279,7 +279,10 @@ function renderDiv(){
     <div class="tbl-wrap"><table class="div-table"><tr><th>종목</th><th>연간</th>${Array.from({length:12},(_,i)=>`<th class="${divYear===curY&&i===curM?'cur-month':''}">${i+1}월</th>`).join('')}</tr>
     ${keys.map(k=>`<tr><td title="${esc(k)}">${esc(k)}</td><td class="cell-total">${divFmt(map[k].total)}</td>${map[k].months.map(cell).join('')}</tr>`).join('')}
     <tr class="total-row"><td>합계</td><td class="cell-total">${divFmt(tot)}</td>${totM.map(cell).join('')}</tr>
-    </table></div></div>`;
+    </table></div></div>
+    <div class="card"><p class="sec-title">최근 배당 기록</p>
+    ${db.dividends.map((d,i)=>({...d,_idx:i})).filter(d=>inAcct(d.account)).sort((a,b)=>normDate(b.date).localeCompare(normDate(a.date))).slice(0,30).map(d=>`<div class="list-row"><div><div>${esc(d.name)}${account==='전체'?` <span class="list-sub">${esc(d.account)}</span>`:''}</div><div class="list-sub">${esc(normDate(d.date))}${d.memo?` · ${esc(d.memo)}`:''}</div></div><div class="amount">${d.currency==='USD'?'$'+fmtPrice(num(d.amount),'USD'):fmt(num(d.amount))+'원'}<div>${deleteBtn('div',d._idx)}</div></div></div>`).join('')}
+    </div>`;
 }
 
 function parseFlowExpr(s){
@@ -290,9 +293,32 @@ function parseFlowExpr(s){
   for(const t of terms){const v=Number(t);if(isNaN(v))return null;if(v>=0)dep+=v;else wd+=-v}
   return{dep,wd,net:dep-wd};
 }
+// 기록 삭제: 잘못 입력한 입출금·배당·매매를 지운다. 예수금 반영 여부는 삭제할 때 고른다.
+let armedDelete=null;
+function deleteBtn(kind,idx){
+  if(armedDelete&&armedDelete.kind===kind&&armedDelete.idx===idx){
+    if(kind==='trade')return `<span class="del-actions"><button class="del-btn confirm" onclick="doDelete('${kind}',${idx},false)">정말 삭제</button><button class="del-btn" onclick="armDelete(null)">취소</button></span>`;
+    return `<span class="del-actions"><button class="del-btn confirm" onclick="doDelete('${kind}',${idx},true)">예수금 되돌리고 삭제</button><button class="del-btn" onclick="doDelete('${kind}',${idx},false)">기록만 삭제</button><button class="del-btn" onclick="armDelete(null)">취소</button></span>`;
+  }
+  return `<button class="del-btn" onclick="armDelete('${kind}',${idx})">삭제</button>`;
+}
+function armDelete(kind,idx){armedDelete=kind?{kind,idx}:null;render()}
+function doDelete(kind,idx,revertCash){
+  const list=kind==='flow'?db.flows:kind==='div'?db.dividends:db.trades;
+  const rec=list[idx];if(!rec)return;
+  if(revertCash){
+    const a=db.accounts.find(x=>x.name===rec.account);
+    if(a){
+      if(kind==='flow')a.cashKrw=num(a.cashKrw)-num(rec.net);
+      else if(rec.currency==='USD')a.cashUsd=num(a.cashUsd)-num(rec.amount);
+      else a.cashKrw=num(a.cashKrw)-num(rec.amount);
+    }
+  }
+  list.splice(idx,1);armedDelete=null;save();render();
+}
 function renderFlow(){
   const el=document.getElementById('viewFlow');
-  const rows=db.flows.filter(f=>inAcct(f.account)).slice().sort((a,b)=>normDate(b.date).localeCompare(normDate(a.date)));
+  const rows=db.flows.map((f,i)=>({...f,_idx:i})).filter(f=>inAcct(f.account)).sort((a,b)=>normDate(b.date).localeCompare(normDate(a.date)));
   if(!rows.length){el.innerHTML='<div class="card empty">입출금 기록이 없어요.</div>';return}
   const years={};
   rows.forEach(f=>{const y=normDate(f.date).slice(0,4),m=+normDate(f.date).slice(5,7)-1;
@@ -310,13 +336,13 @@ function renderFlow(){
     <div class="card"><p class="sec-title">전체 내역</p>
     ${rows.map(f=>`<div class="list-row"><div class="list-main">${account==='전체'?`<div>${esc(f.account)}</div><div class="list-sub">${esc(normDate(f.date))}</div>`:`<div>${esc(normDate(f.date))}</div>`}${f.memo?`<div class="flow-memo">${esc(f.memo)}</div>`:''}</div>
       <div class="amount ${num(f.net)>=0?'up':'down'}">${num(f.net)>=0?'+':''}${fmt(num(f.net))}원
-      ${num(f.dep)&&num(f.wd)?`<div class="list-sub">입금 ${fmt(num(f.dep))} · 출금 ${fmt(num(f.wd))}</div>`:''}</div></div>`).join('')}
+      ${num(f.dep)&&num(f.wd)?`<div class="list-sub">입금 ${fmt(num(f.dep))} · 출금 ${fmt(num(f.wd))}</div>`:''}<div>${deleteBtn('flow',f._idx)}</div></div></div>`).join('')}
     </div>`;
 }
 
 function renderTrade(){
   const el=document.getElementById('viewTrade');
-  const rows=db.trades.filter(t=>inAcct(t.account)).slice().sort((a,b)=>normDate(b.date).localeCompare(normDate(a.date)));
+  const rows=db.trades.map((t,i)=>({...t,_idx:i})).filter(t=>inAcct(t.account)).sort((a,b)=>normDate(b.date).localeCompare(normDate(a.date)));
   if(!rows.length){el.innerHTML='<div class="card empty">매매 기록이 없어요.</div>';return}
   const stats=tradeStats();
   const realized={};Object.entries(stats).forEach(([k,s])=>realized[k]=s.realized);
@@ -329,7 +355,7 @@ function renderTrade(){
     <div class="card"><p class="sec-title">매매 내역</p>
     ${rows.slice(0,100).map(t=>`<div class="list-row"><div><div>${esc(t.name)}${account==='전체'?` <span class="list-sub">${esc(t.account)}</span>`:''}</div>
       <div class="list-sub">${esc(normDate(t.date))} · <span class="trade-badge ${t.type==='매도'?'sell':'buy'}">${esc(t.type)}</span> ${fmt(num(t.qty))}주 × ${fmtPrice(num(t.price),t.currency)}${t.currency==='USD'?'$':'원'}${t.memo?` · ${esc(t.memo)}`:''}</div></div>
-      <div class="amount">${fmt(toKrw(num(t.qty)*num(t.price),t.currency))}원</div></div>`).join('')}
+      <div class="amount">${fmt(toKrw(num(t.qty)*num(t.price),t.currency))}원<div>${deleteBtn('trade',t._idx)}</div></div></div>`).join('')}
     ${rows.length>100?`<p class="note">최근 100건만 표시합니다. 전체 ${rows.length}건</p>`:''}</div>`;
 }
 
