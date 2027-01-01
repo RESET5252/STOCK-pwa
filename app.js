@@ -532,6 +532,21 @@ function rows_(name,cols){
   const last=sh.getLastRow();if(last<3)return[];
   return sh.getRange(3,1,last-2,cols).getValues();
 }
+// 배당 금액(E열) 표시: USD는 소수점 2자리, KRW는 정수. 시트에서 직접 입력할 때 자동 적용.
+function divAmountFormat_(sh,row){
+  const ccy=String(sh.getRange(row,4).getValue()||'KRW');
+  const cell=sh.getRange(row,5);
+  cell.setNumberFormat(ccy==='USD'?'#,##0.00':'#,##0');
+  const v=cell.getValue();
+  if(typeof v==='number')cell.setValue(ccy==='USD'?Math.round(v*100)/100:Math.round(v));
+}
+function onEdit(e){
+  const sh=e.range.getSheet();
+  if(sh.getName()!=='배당')return;
+  const col=e.range.getColumn(),row=e.range.getRow();
+  if(row<3||(col!==4&&col!==5))return;
+  for(let r=row;r<row+e.range.getNumRows();r++)divAmountFormat_(sh,r);
+}
 function doGet(){
   const cfg=sh_('설정');
   const fx=cfg?Number(cfg.getRange('B1').getValue())||0:0;
@@ -584,6 +599,10 @@ function doPost(e){
   // 배당: 환산 자동/최종 수식 열 보존
   writeRows_('배당',3,[[1,5,0],[7,1,5],[9,1,6]],
     (d.dividends||[]).map(x=>[x.account,x.date,x.name,x.currency||'KRW',x.amount||0,x.krwManual||'',x.memo||'']));
+  const divSh=sh_('배당');
+  if(divSh)(d.dividends||[]).forEach(function(x,i){
+    divSh.getRange(3+i,5).setNumberFormat(x.currency==='USD'?'#,##0.00':'#,##0');
+  });
   // 입출금: 자동 합계 수식 열 보존, 금액은 수식 문자열 그대로
   writeRows_('입출금',3,[[1,3,0],[7,1,3]],
     (d.flows||[]).map(f=>[f.account,f.date,f.formula||f.net||0,f.memo||'']));
