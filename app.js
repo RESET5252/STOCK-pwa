@@ -305,7 +305,7 @@ function renderTrade(){
       return `<div class="list-row"><div>${esc(n)}${account==='전체'?`<div class="list-sub">${esc(a)}</div>`:''}</div><div class="amount ${v>0?'up':v<0?'down':''}">${v>0?'+':''}${fmt(v)}원</div></div>`}).join('')}</div>`:''}
     <div class="card"><p class="sec-title">매매 내역</p>
     ${rows.slice(0,100).map(t=>`<div class="list-row"><div><div>${esc(t.name)}${account==='전체'?` <span class="list-sub">${esc(t.account)}</span>`:''}</div>
-      <div class="list-sub">${esc(normDate(t.date))} · ${esc(t.type)} ${fmt(num(t.qty))}주 × ${fmtPrice(num(t.price),t.currency)}${t.currency==='USD'?'$':'원'}${t.memo?` · ${esc(t.memo)}`:''}</div></div>
+      <div class="list-sub">${esc(normDate(t.date))} · <span class="trade-badge ${t.type==='매도'?'sell':'buy'}">${esc(t.type)}</span> ${fmt(num(t.qty))}주 × ${fmtPrice(num(t.price),t.currency)}${t.currency==='USD'?'$':'원'}${t.memo?` · ${esc(t.memo)}`:''}</div></div>
       <div class="amount">${fmt(toKrw(num(t.qty)*num(t.price),t.currency))}원</div></div>`).join('')}
     ${rows.length>100?`<p class="note">최근 100건만 표시합니다. 전체 ${rows.length}건</p>`:''}</div>`;
 }
