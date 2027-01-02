@@ -221,7 +221,15 @@ function renderHold(c){
       누적 배당 <b>${won(divSum)}</b> · 배당 기록 <b>${divCount}건</b>
       ${divCount?`<div style="margin-top:6px"><button class="mini-btn" onclick="event.stopPropagation();goDividend('${esc(h.account)}','${esc(h.name)}')">배당 기록 보기</button></div>`:''}`
       :`<div class="detail-line">매수금액 <b>${won(h._buy)}</b> · 평가금액 <b>${won(h._eval)}</b></div>
-      <div class="memo-row">${memoHtml(h,key)}<button class="mini-btn danger sell-btn" onclick="event.stopPropagation();sellAll('${esc(h.account)}','${esc(h.name)}',this)">전량 매도</button></div>`}
+      <div class="memo-row">${memoHtml(h,key)}<button class="mini-btn danger sell-btn" onclick="event.stopPropagation();sellingKey=sellingKey==='${esc(key)}'?null:'${esc(key)}';render()">매도</button></div>
+      ${sellingKey===key?`<div class="sell-form" onclick="event.stopPropagation()">
+        <label>수량 <input id="sellQty" type="number" inputmode="decimal" min="0" step="any" value="${num(h.qty)}"></label>
+        <label>단가 <input id="sellPrice" type="number" inputmode="decimal" min="0" step="any" value="${num(h.price)}"></label>
+        <label>수수료·세금 <input id="sellFee" type="number" inputmode="decimal" min="0" step="any" value="0"></label>
+        <button class="mini-btn danger" onclick="doSell('${esc(h.account)}','${esc(h.name)}')">매도 기록</button>
+        <button class="mini-btn" onclick="sellingKey=null;render()">취소</button>
+        <span class="sell-note">수량을 줄이면 부분 매도, 그대로면 전량 매도예요.</span>
+      </div>`:''}`}
     </div>`:''}`;
   }).join('')+'</div>';
 }
@@ -239,15 +247,22 @@ function toggleAllDetails(){
   visibleHoldKeys.forEach(k=>allOpen?expanded.delete(k):expanded.add(k));
   render();
 }
-function sellAll(acct,name,btn){
-  if(btn.dataset.armed!=='1'){btn.dataset.armed='1';btn.textContent='정말 전량 매도?';setTimeout(()=>{btn.dataset.armed='';btn.textContent='전량 매도'},3500);return}
-  const i=db.holdings.findIndex(h=>h.account===acct&&h.name===name);if(i<0)return;
-  const h=db.holdings[i];
+let sellingKey=null;
+// 매도 수량만 바꾸면 부분·전량 매도가 한 번에 처리된다: 보유수량 차감, 예수금 반영, 매매 기록 추가.
+// 전량이면 삭제하지 않고 보유수량 0인 과거 종목으로 남기고 목표비중을 비운다.
+function doSell(acct,name){
+  const h=db.holdings.find(x=>x.account===acct&&x.name===name);if(!h)return;
+  const qty=num(document.getElementById('sellQty').value);
+  const price=num(document.getElementById('sellPrice').value);
+  const fee=num(document.getElementById('sellFee').value);
+  if(qty<=0||qty>num(h.qty)){alert('매도 수량은 보유수량 이하로 넣어 주세요.');return}
+  if(price<=0){alert('매도 단가를 넣어 주세요.');return}
   const a=db.accounts.find(x=>x.name===acct);
-  if(a){const amt=num(h.price)*num(h.qty);if(h.currency==='USD')a.cashUsd=num(a.cashUsd)+amt;else a.cashKrw=num(a.cashKrw)+amt}
-  // 삭제하지 않고 보유수량 0인 과거 종목으로 남긴다. 목표비중은 비워 합계 100% 확인에 섞이지 않게 하고,
-  // 평균단가는 과거 기록으로 남겨 둔다(수량이 0이라 계산에는 들어가지 않음).
-  h.qty=0;h.target='';expanded.delete(acct+'|'+name);save();render();
+  if(a){const amt=qty*price-fee;if(h.currency==='USD')a.cashUsd=num(a.cashUsd)+amt;else a.cashKrw=num(a.cashKrw)+amt}
+  db.trades.unshift({account:acct,date:today(),name:name,code:h.code||'',market:h.market||'',currency:h.currency||'KRW',type:'매도',qty:qty,price:price,fee:fee,memo:''});
+  h.qty=num(h.qty)-qty;
+  if(h.qty<=0){h.qty=0;h.target='';expanded.delete(acct+'|'+name)}
+  sellingKey=null;save();render();
 }
 
 function renderDiv(){
