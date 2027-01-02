@@ -145,7 +145,6 @@ function render(){
   const targetSumLine=(label,g)=>{const diff=g.sum-100;const ok=Math.abs(diff)<0.05;return `<div class="wrow target-sum"><span class="wname">${esc(label)} 목표 합계</span><span class="wpct ${ok?'target-ok':'target-off'}">${g.sum.toFixed(1)}%${ok?' ✓':' ('+(diff>0?'+':'')+diff.toFixed(1)+'%p)'}${g.missing?` · 목표 없음 ${g.missing}종목`:''}</span></div>`};
   const targetSumHtml=c.hs.length?(account==='전체'?[...targetByAcct.entries()].map(([name,g])=>targetSumLine(name,g)).join(''):targetSumLine(account,targetByAcct.get(account)||{sum:0,missing:0})):'';
   document.getElementById('summary').innerHTML=`
-    <div class="current-account"><span>선택 계좌</span><strong>${esc(account==='전체'?'전체 계좌':account)}</strong></div>
     <div class="sum-grid">
       <div class="sum-item"><p class="sum-label">총손익</p><p class="sum-value ${cls(c.totalPl)}">${sign(c.totalPl)}원</p></div>
       <div class="sum-item"><p class="sum-label">총수익률</p><p class="sum-value ${cls(c.totalPl)}">${c.totalRate==null?'-':(c.totalRate>0?'+':'')+c.totalRate.toFixed(2)+'%'}</p></div>
@@ -158,7 +157,7 @@ function render(){
     ${pensionRiskHtml()}
     <details class="weight"><summary>종목 비중 (매수금액 기준)</summary>
       ${targetSumHtml}
-      ${c.hs.length?c.hs.map(h=>{const pct=c.buy?h._buy/c.buy*100:0;const target=targetPct(h.target);const scale=barScale(pct,target,maxPct);return `<div class="wrow"><span class="wname">${esc(h.name)}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</span><div class="wbar" title="실제 비중${target!=null?' · 표시선은 목표 비중':''}"><div class="wfill" style="width:${clampPct(pct/scale*100)}%;background:${h._color}"></div>${target!=null?`<span class="wtick" style="left:${clampPct(target/scale*100)}%"></span>`:''}</div><span class="wpct">${pct.toFixed(1)}%</span></div>`}).join('')+'<p class="note weight-note">막대는 실제 비중, 표시선은 목표 비중이에요. 눈금은 목표에 맞춰 조정됩니다.</p>':'<p class="note">보유 종목이 없어요.</p>'}
+      ${c.hs.length?c.hs.map(h=>{const pct=c.buy?h._buy/c.buy*100:0;const target=targetPct(h.target);const fill=target?Math.min(pct/target*100,100):(maxPct?pct/maxPct*100:0);return `<div class="wrow"><span class="wname">${esc(h.name)}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</span><div class="wbar" title="막대 전체가 목표 비중, 채워진 부분이 실제 비중"><div class="wfill" style="width:${clampPct(fill)}%;background:${h._color}"></div></div><span class="wpct">${pct.toFixed(1)}%${target!=null?` / ${target.toFixed(1)}%`:''}</span></div>`}).join('')+'<p class="note weight-note">숫자는 실제 비중 / 목표 비중, 막대 전체가 목표예요. 목표를 넘으면 막대가 가득 찹니다.</p>':'<p class="note">보유 종목이 없어요.</p>'}
     </details>
     <details class="weight recon"><summary>순자산 대조 (순자산 − 순입금)</summary>
       <div class="wrow"><span class="wname">순자산 − 순입금</span><span class="wpct">${sign(c.netAsset-c.netIn)}원</span></div>
@@ -203,14 +202,13 @@ function renderHold(c){
       <div class="hmain"><div class="hname">${esc(h.name)}${isPast?' <span class="past-badge">과거</span>':''}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</div>
       <div class="hsub">${h._tradeOnly?`매매 기록만 있음 · 실현손익 ${toKrw(h._realized,h.currency)>0?'+':''}${fmt(toKrw(h._realized,h.currency))}원`:isPast?`보유 0주${num(h.avgPrice)?` · 평균단가 ${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}`:''}`:`현재가 ${fmtPrice(num(h.price),h.currency)}${h.currency==='USD'?'$':'원'} · ${fmt(num(h.qty))}주`}</div></div>
       <div class="hret ${ret>0?'up':ret<0?'down':''}">${isPast?'':(ret>0?'+':'')+ret.toFixed(2)+'%'}</div>
-      ${isPast?'':`<div class="vbar" title="실제 비중${target!=null?' · 표시선은 목표 비중':''}" aria-label="실제 비중 막대${target!=null?', 표시선은 목표 비중':''}"><div class="vfill" style="height:${clampPct(pct/scale*100)}%;background:${h._color}"></div>${target!=null?`<span class="vtick" style="bottom:${clampPct(target/scale*100)}%"></span>`:''}</div>`}
     </div>${open?`<div class="hdetail${isPast?' past':''}">
       ${isPast?`${h._tradeOnly?`매매 기록 <b>${h._tradeCount}건</b>${h._lastDate?` · 마지막 거래 <b>${esc(h._lastDate)}</b>`:''}${num(h._tradeQty)?` · 매매 잔량 <b>${fmt(num(h._tradeQty))}주</b>`:''}<br>
       실현손익 <b class="${h._realized>0?'up':h._realized<0?'down':''}">${toKrw(h._realized,h.currency)>0?'+':''}${fmt(toKrw(h._realized,h.currency))}원</b>${h.currency==='USD'?` ($${fmtPrice(h._realized,'USD')})`:''}<br>`:`보유수량 <b>0주</b>${num(h.avgPrice)?` · 평균단가 <b>${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}</b>`:''}<br>`}
       누적 배당 <b>${won(divSum)}</b> · 배당 기록 <b>${divCount}건</b>
       ${divCount?`<div style="margin-top:6px"><button class="mini-btn" onclick="event.stopPropagation();goDividend('${esc(h.account)}','${esc(h.name)}')">배당 기록 보기</button></div>`:''}`
-      :`평균단가 <b>${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}</b> · 매수금액 <b>${won(h._buy)}</b> · 평가금액 <b>${won(h._eval)}</b><br>
-      평가손익 <b class="${h._eval-h._buy>0?'up':h._eval-h._buy<0?'down':''}">${h._eval-h._buy>0?'+':''}${fmt(h._eval-h._buy)}원</b> · 비중 <b>${pct.toFixed(1)}%</b>${h.target!==''&&h.target!=null?` · 목표 <b>${fmtTarget(h.target)}%</b>`:''}
+      :`평균단가 <b>${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}</b> · 평가손익 <b class="${h._eval-h._buy>0?'up':h._eval-h._buy<0?'down':''}">${h._eval-h._buy>0?'+':''}${fmt(h._eval-h._buy)}원</b><br>
+      매수금액 <b>${won(h._buy)}</b> · 평가금액 <b>${won(h._eval)}</b>
       <div style="margin-top:6px"><button class="mini-btn danger" onclick="event.stopPropagation();sellAll('${esc(h.account)}','${esc(h.name)}',this)">전량 매도</button></div>`}
     </div>`:''}`;
   }).join('')+'</div>';
