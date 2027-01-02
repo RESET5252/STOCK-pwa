@@ -601,11 +601,29 @@ function divCalc_(sh,row){
   sh.getRange(row,5).setValue(ccy==='USD'?Math.round(amt*100)/100:Math.round(amt));
   divAmountFormat_(sh,row);
 }
+// 수량(K열) 자동 입력: 계좌+종목명으로 보유종목 탭 수량을 가져온다. 직접 고치면 그 값이 우선한다.
+function divQtyFill_(sh,row){
+  const acct=String(sh.getRange(row,1).getValue()||'');
+  const name=String(sh.getRange(row,3).getValue()||'');
+  if(!acct||!name)return;
+  const hold=sh_('보유종목');if(!hold)return;
+  const last=hold.getLastRow();if(last<3)return;
+  const vals=hold.getRange(3,1,last-2,7).getValues();
+  for(let i=0;i<vals.length;i++){
+    if(String(vals[i][0])===acct&&String(vals[i][2])===name){
+      sh.getRange(row,11).setValue(Number(vals[i][6])||'');
+      break;
+    }
+  }
+  divCalc_(sh,row);
+}
 function onEdit(e){
   const sh=e.range.getSheet();
   const col=e.range.getColumn(),row=e.range.getRow();
   if(row<3)return;
-  if(sh.getName()==='배당'&&(col===1||col===10||col===11)){
+  if(sh.getName()==='배당'&&(col===1||col===3)){
+    for(let r=row;r<row+e.range.getNumRows();r++)divQtyFill_(sh,r);
+  }else if(sh.getName()==='배당'&&(col===10||col===11)){
     for(let r=row;r<row+e.range.getNumRows();r++)divCalc_(sh,r);
   }else if(sh.getName()==='배당'&&(col===4||col===5)){
     for(let r=row;r<row+e.range.getNumRows();r++)divAmountFormat_(sh,r);
