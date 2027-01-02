@@ -183,8 +183,10 @@ function memoHtml(h,key){
 }
 function saveMemo(acct,name){
   const h=db.holdings.find(x=>x.account===acct&&x.name===name);if(!h)return;
-  h.memo=document.getElementById('memoText').value.trim();
-  editingMemo=null;save();render();
+  const memo=document.getElementById('memoText').value.trim();
+  editingMemo=null;
+  if(memo!==(h.memo||'')){h.memo=memo;save()}
+  render();
 }
 function renderHold(c){
   const el=document.getElementById('viewHold');
