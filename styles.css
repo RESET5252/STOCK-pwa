@@ -77,7 +77,10 @@ details.recon .wpct{width:auto}
 .mini-btn{padding:5px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:11px;font-weight:700;cursor:pointer}
 .mini-btn.danger{color:var(--up)}
 table{width:100%;min-width:620px;border-collapse:separate;border-spacing:0;font-size:12px;font-variant-numeric:tabular-nums}
-th,td{padding:6px 4px;text-align:right;border-bottom:1px solid var(--border);white-space:nowrap}
+th,td{padding:6px 4px;text-align:right;border-bottom:1px solid var(--border);white-space:nowrap;vertical-align:middle;line-height:1.35}
+.flow-table td,.div-table td{height:36px;box-sizing:border-box}
+.old-years{margin-top:8px}
+.old-years summary{cursor:pointer;color:var(--accent);font-size:12px;font-weight:800;padding:4px 0}
 th{color:var(--muted);font-size:11px}
 th:first-child,td:first-child{text-align:left;position:sticky;left:0;z-index:2;background:var(--card);font-weight:700;max-width:110px;overflow:hidden;text-overflow:ellipsis;box-shadow:1px 0 0 var(--border)}
 .div-table th:nth-child(2),.div-table td:nth-child(2),.flow-table th:nth-child(2),.flow-table td:nth-child(2){position:sticky;z-index:2;background:var(--card);box-shadow:1px 0 0 var(--border)}

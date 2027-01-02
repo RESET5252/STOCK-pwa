@@ -353,11 +353,13 @@ function renderFlow(){
   let cum=0;const cumByYear={};
   [...ys].reverse().forEach(y=>{cum+=years[y].dep.reduce((a,b)=>a+b,0)-years[y].wd.reduce((a,b)=>a+b,0);cumByYear[y]=cum});
   const curY=String(new Date().getFullYear()),curM=new Date().getMonth();
+  const rowHtml=y=>{const d=years[y].dep.reduce((a,b)=>a+b,0),w=years[y].wd.reduce((a,b)=>a+b,0);
+    return `<tr class="${y===curY?'current-year':''}"><td>${y}</td><td class="cell-total">${manFmt(d-w)}</td><td class="cell-cum">${manFmt(cumByYear[y])}</td>${years[y].dep.map((v,i)=>{const net=v-years[y].wd[i];return `<td class="${net?'cell-on':'cell-empty'}${y===curY&&i===curM?' cur-month':''}">${net?manFmt(net):'-'}</td>`}).join('')}</tr>`};
+  const tableHtml=list=>`<div class="tbl-wrap"><table class="flow-table"><tr><th>연도</th><th>순입금</th><th>누적</th>${Array.from({length:12},(_,i)=>`<th class="${i===curM?'cur-month':''}">${i+1}월</th>`).join('')}</tr>${list.map(rowHtml).join('')}</table></div>`;
   el.innerHTML=`<div class="card"><p class="sec-title">연도별 월 입출금 (만원)</p>
-    <div class="tbl-wrap"><table class="flow-table"><tr><th>연도</th><th>순입금</th><th>누적</th>${Array.from({length:12},(_,i)=>`<th class="${i===curM?'cur-month':''}">${i+1}월</th>`).join('')}</tr>
-    ${ys.map(y=>{const d=years[y].dep.reduce((a,b)=>a+b,0),w=years[y].wd.reduce((a,b)=>a+b,0);
-      return `<tr class="${y===curY?'current-year':''}"><td>${y}</td><td class="cell-total">${manFmt(d-w)}</td><td class="cell-cum">${manFmt(cumByYear[y])}</td>${years[y].dep.map((v,i)=>{const net=v-years[y].wd[i];return `<td class="${net?'cell-on':'cell-empty'}${y===curY&&i===curM?' cur-month':''}">${net?manFmt(net):'-'}</td>`}).join('')}</tr>`}).join('')}
-    </table></div><p class="note tbl-note">입금은 위 숫자, 출금은 아래 파란 숫자예요.</p></div>
+    ${tableHtml(ys.slice(0,3))}
+    ${ys.length>3?`<details class="old-years"><summary>이전 연도 펼치기 (${ys.length-3}년)</summary>${tableHtml(ys.slice(3))}</details>`:''}
+    </div>
     <div class="card"><p class="sec-title">전체 내역</p>
     ${rows.map(f=>`<div class="list-row"><div class="list-main">${account==='전체'?`<div>${esc(f.account)}</div><div class="list-sub">${esc(normDate(f.date))}</div>`:`<div>${esc(normDate(f.date))}</div>`}${f.memo?`<div class="flow-memo">${esc(f.memo)}</div>`:''}</div>
       <div class="amount ${num(f.net)>=0?'up':'down'}">${num(f.net)>=0?'+':''}${fmt(num(f.net))}원
