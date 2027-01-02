@@ -586,11 +586,28 @@ function tradeAmountFormat_(sh,row){
     if(typeof v==='number')cell.setValue(ccy==='USD'?Math.round(v*100)/100:Math.round(v));
   });
 }
+// 배당 자동계산: 1주당 배당금(J열)×수량(K열)에 계좌별 과세를 적용해 금액(E열)에 넣는다.
+// 해외(KB 종합·미래 해외) 15%, 과세 계좌 15.4%, 나머지(연금·ISA 등) 비과세.
+function divCalc_(sh,row){
+  const acct=String(sh.getRange(row,1).getValue()||'');
+  const per=Number(sh.getRange(row,10).getValue());
+  const qty=Number(sh.getRange(row,11).getValue());
+  if(!per||!qty)return;
+  let rate=0;
+  if(acct==='KB 종합'||acct==='미래 해외')rate=0.15;
+  else if(['미래 종합','NH 종합','미래 JAY','미래 RUI','미래 YUI'].indexOf(acct)>=0)rate=0.154;
+  const ccy=String(sh.getRange(row,4).getValue()||'KRW');
+  const amt=per*qty*(1-rate);
+  sh.getRange(row,5).setValue(ccy==='USD'?Math.round(amt*100)/100:Math.round(amt));
+  divAmountFormat_(sh,row);
+}
 function onEdit(e){
   const sh=e.range.getSheet();
   const col=e.range.getColumn(),row=e.range.getRow();
   if(row<3)return;
-  if(sh.getName()==='배당'&&(col===4||col===5)){
+  if(sh.getName()==='배당'&&(col===1||col===10||col===11)){
+    for(let r=row;r<row+e.range.getNumRows();r++)divCalc_(sh,r);
+  }else if(sh.getName()==='배당'&&(col===4||col===5)){
     for(let r=row;r<row+e.range.getNumRows();r++)divAmountFormat_(sh,r);
   }else if(sh.getName()==='매매'&&(col===6||col===9||col===10)){
     for(let r=row;r<row+e.range.getNumRows();r++)tradeAmountFormat_(sh,r);
