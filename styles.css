@@ -162,3 +162,6 @@ html.dark .trade-badge.sell{background:#450a0a;color:#fca5a5}
 }
 .cyc-월중{background:#fce7f3;color:#be185d}
 @media(prefers-color-scheme:dark){.cyc-월중{background:#831843;color:#fbcfe8}}
+
+.special-badge{display:inline-block;padding:1px 6px;border-radius:999px;background:#fef3c7;color:#b45309;font-size:10px;font-weight:900;vertical-align:1px}
+html.dark .special-badge{background:#451a03;color:#fbbf24}

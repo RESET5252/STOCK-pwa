@@ -329,7 +329,7 @@ function renderDiv(){
     <tr class="total-row"><td>합계</td><td class="cell-total">${divFmt(tot)}</td>${totM.map(cell).join('')}</tr>
     </table></div></div>
     <div class="card"><p class="sec-title">최근 배당 기록</p>
-    ${db.dividends.map((d,i)=>({...d,_idx:i})).filter(d=>inAcct(d.account)).sort((a,b)=>normDate(b.date).localeCompare(normDate(a.date))).slice(0,30).map(d=>`<div class="list-row"><div><div>${esc(d.name)}${account==='전체'?` <span class="list-sub">${esc(d.account)}</span>`:''}</div><div class="list-sub">${esc(normDate(d.date))}${d.memo?` · ${esc(d.memo)}`:''}</div></div><div class="amount">${d.currency==='USD'?'$'+fmtPrice(num(d.amount),'USD'):fmt(num(d.amount))+'원'}<div>${deleteBtn('div',d._idx)}</div></div></div>`).join('')}
+    ${db.dividends.map((d,i)=>({...d,_idx:i})).filter(d=>inAcct(d.account)).sort((a,b)=>normDate(b.date).localeCompare(normDate(a.date))).slice(0,30).map(d=>`<div class="list-row"><div><div>${esc(d.name)}${String(d.memo||'').includes('특별')?' <span class="special-badge">특별</span>':''}${account==='전체'?` <span class="list-sub">${esc(d.account)}</span>`:''}</div><div class="list-sub">${esc(normDate(d.date))}${d.memo?` · ${esc(d.memo)}`:''}</div></div><div class="amount">${d.currency==='USD'?'$'+fmtPrice(num(d.amount),'USD'):fmt(num(d.amount))+'원'}<div>${deleteBtn('div',d._idx)}</div></div></div>`).join('')}
     </div>`;
 }
 
@@ -431,6 +431,7 @@ function openAdd(){
       <div class="grid2"><div><label class="fl">통화</label><select id="aCcy" onchange="divCalcPreview()"><option>KRW</option><option>USD</option></select></div>
       <div><label class="fl">금액 (자동계산, 수정 가능)</label><input id="aAmt" type="number" inputmode="decimal" placeholder="0"></div></div>
       <p id="aDivNote" class="note"></p>
+      <label class="check"><input id="aSpecial" type="checkbox"><span>특별배당 (정기 배당이 아닌 경우)</span></label>
       <label class="check"><input id="aCash" type="checkbox" checked><span>예수금에 반영 (이미 잔액에 들어 있는 과거 배당이면 해제하세요)</span></label>
       <button class="btn primary" onclick="saveDiv()">저장</button>`;
   }else if(tab==='flow'){
@@ -506,7 +507,7 @@ function saveDiv(){
   const name=document.getElementById('aName').value.trim(),amt=num(document.getElementById('aAmt').value);
   if(!name||!amt){alert('종목명과 금액을 입력해 주세요.');return}
   const acct=document.getElementById('aAcct').value,ccy=document.getElementById('aCcy').value;
-  db.dividends.unshift({account:acct,date:document.getElementById('aDate').value||today(),name,currency:ccy,amount:amt,krwManual:'',krw:toKrw(amt,ccy),memo:''});
+  db.dividends.unshift({account:acct,date:document.getElementById('aDate').value||today(),name,currency:ccy,amount:amt,krwManual:'',krw:toKrw(amt,ccy),memo:document.getElementById('aSpecial').checked?'특별배당':''});
   if(document.getElementById('aCash').checked){const a=db.accounts.find(x=>x.name===acct);
     if(a){if(ccy==='USD')a.cashUsd=num(a.cashUsd)+amt;else a.cashKrw=num(a.cashKrw)+amt}}
   save();closeAdd();render();
