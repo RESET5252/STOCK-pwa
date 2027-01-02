@@ -160,3 +160,5 @@ html.dark .trade-badge.sell{background:#450a0a;color:#fca5a5}
 .cyc-분기{background:#7c2d12;color:#fed7aa}
 .cyc-반기{background:#4c1d95;color:#ddd6fe}
 }
+.cyc-월중{background:#fce7f3;color:#be185d}
+@media(prefers-color-scheme:dark){.cyc-월중{background:#831843;color:#fbcfe8}}
