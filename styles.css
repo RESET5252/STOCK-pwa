@@ -171,11 +171,12 @@ html.dark .cyc-기타{background:#312e81;color:#c7d2fe}
 .special-badge{display:inline-block;padding:1px 6px;border-radius:999px;background:#fef3c7;color:#b45309;font-size:10px;font-weight:900;vertical-align:1px}
 html.dark .special-badge{background:#451a03;color:#fbbf24}
 
-.edit-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 10px;align-items:center}
+.edit-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px 8px;align-items:center}
 .edit-form label{display:flex;align-items:center;gap:6px;white-space:nowrap;min-width:0}
 .edit-form input,.edit-form select{flex:1 1 0;width:0;min-width:0}
 .pct-wrap{position:relative;flex:1 1 0;min-width:0;display:flex}
 .pct-wrap input{padding-right:20px}
 .pct-sign{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:12px;pointer-events:none}
-.edit-form .mini-btn{justify-self:start}
-.edit-form .mini-btn:last-child{justify-self:end}
+.edit-form .mini-btn{grid-column:3;justify-self:stretch}
+.edit-form .mini-btn:nth-of-type(1){grid-row:1}
+.edit-form .mini-btn:nth-of-type(2){grid-row:2}
