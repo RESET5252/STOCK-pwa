@@ -213,14 +213,14 @@ function renderHold(c){
     const divCount=db.dividends.filter(d=>d.account===h.account&&d.name===h.name).length;
     return `<div class="hrow${isPast?' past':''}" onclick="toggleDetail('${esc(key)}')">
       <div class="hmain"><div class="hname">${esc(h.name)}${isPast?' <span class="past-badge">과거</span>':''}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</div>
-      <div class="hsub">${h._tradeOnly?`매매 기록만 있음 · 실현손익 ${toKrw(h._realized,h.currency)>0?'+':''}${fmt(toKrw(h._realized,h.currency))}원`:isPast?`보유 0주${num(h.avgPrice)?` · 평균단가 ${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}`:''}`:`현재가 ${fmtPrice(num(h.price),h.currency)}${h.currency==='USD'?'$':'원'} · ${fmt(num(h.qty))}주`}</div></div>
+      <div class="hsub">${h._tradeOnly?`매매 기록만 있음 · 실현손익 ${toKrw(h._realized,h.currency)>0?'+':''}${fmt(toKrw(h._realized,h.currency))}원`:isPast?`보유 0주${num(h.avgPrice)?` · 평균단가 ${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}`:''}`:`${fmtPrice(num(h.price),h.currency)}${h.currency==='USD'?'$':'원'} · 평균단가 ${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'} · ${fmt(num(h.qty))}주`}</div></div>
       ${isPast?'':`<div class="hright"><div class="hret ${ret>0?'up':ret<0?'down':''}">${(ret>0?'+':'')+ret.toFixed(2)}%</div><div class="hpl ${h._eval-h._buy>0?'up':h._eval-h._buy<0?'down':''}">${h._eval-h._buy>0?'+':''}${fmt(h._eval-h._buy)}원</div></div>`}
     </div>${open?`<div class="hdetail${isPast?' past':''}">
       ${isPast?`${h._tradeOnly?`매매 기록 <b>${h._tradeCount}건</b>${h._lastDate?` · 마지막 거래 <b>${esc(h._lastDate)}</b>`:''}${num(h._tradeQty)?` · 매매 잔량 <b>${fmt(num(h._tradeQty))}주</b>`:''}<br>
       실현손익 <b class="${h._realized>0?'up':h._realized<0?'down':''}">${toKrw(h._realized,h.currency)>0?'+':''}${fmt(toKrw(h._realized,h.currency))}원</b>${h.currency==='USD'?` ($${fmtPrice(h._realized,'USD')})`:''}<br>`:`보유수량 <b>0주</b>${num(h.avgPrice)?` · 평균단가 <b>${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}</b>`:''}<br>`}
       누적 배당 <b>${won(divSum)}</b> · 배당 기록 <b>${divCount}건</b>
       ${divCount?`<div style="margin-top:6px"><button class="mini-btn" onclick="event.stopPropagation();goDividend('${esc(h.account)}','${esc(h.name)}')">배당 기록 보기</button></div>`:''}`
-      :`<div class="detail-line">평균단가 <b>${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}</b> · 매수금액 <b>${won(h._buy)}</b> · 평가금액 <b>${won(h._eval)}</b></div>
+      :`<div class="detail-line">매수금액 <b>${won(h._buy)}</b> · 평가금액 <b>${won(h._eval)}</b></div>
       <div class="memo-row">${memoHtml(h,key)}<button class="mini-btn danger sell-btn" onclick="event.stopPropagation();sellAll('${esc(h.account)}','${esc(h.name)}',this)">전량 매도</button></div>`}
     </div>`:''}`;
   }).join('')+'</div>';
