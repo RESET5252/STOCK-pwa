@@ -227,7 +227,15 @@ function renderHold(c){
       누적 배당 <b>${won(divSum)}</b> · 배당 기록 <b>${divCount}건</b>
       ${divCount?`<div style="margin-top:6px"><button class="mini-btn" onclick="event.stopPropagation();goDividend('${esc(h.account)}','${esc(h.name)}')">배당 기록 보기</button></div>`:''}`
       :`<div class="detail-line">매수금액 <b>${won(h._buy)}</b> · 평가금액 <b>${won(h._eval)}</b></div>
-      <div class="memo-row">${memoHtml(h,key)}<button class="mini-btn danger sell-btn" onclick="event.stopPropagation();sellingKey=sellingKey==='${esc(key)}'?null:'${esc(key)}';render()">매도</button></div>
+      <div class="memo-row">${memoHtml(h,key)}<button class="mini-btn" onclick="event.stopPropagation();editingKey=editingKey==='${esc(key)}'?null:'${esc(key)}';render()">수정</button><button class="mini-btn danger sell-btn" onclick="event.stopPropagation();sellingKey=sellingKey==='${esc(key)}'?null:'${esc(key)}';render()">매도</button></div>
+      ${editingKey===key?`<div class="sell-form" onclick="event.stopPropagation()">
+        <label>보유수량 <input id="editQty" type="number" inputmode="decimal" step="any" value="${num(h.qty)}"></label>
+        <label>평균단가 <input id="editAvg" type="number" inputmode="decimal" step="any" value="${num(h.avgPrice)}"></label>
+        <label>목표비중 % <input id="editTarget" type="number" inputmode="decimal" step="any" value="${h.target===''||h.target==null?'':Math.round(num(h.target)*1000)/10}"></label>
+        <label>배당주기 <select id="editCycle">${['','월초','월중','월말','분기','반기','연간','없음'].map(c=>`<option ${c===(h.divCycle||'')?'selected':''} value="${c}">${c||'미입력'}</option>`).join('')}</select></label>
+        <button class="mini-btn" onclick="saveHoldEdit('${esc(h.account)}','${esc(h.name)}')">저장</button>
+        <button class="mini-btn" onclick="editingKey=null;render()">취소</button>
+      </div>`:''}
       ${sellingKey===key?`<div class="sell-form" onclick="event.stopPropagation()">
         <label>수량 <input id="sellQty" type="number" inputmode="decimal" min="0" step="any" value="${num(h.qty)}"></label>
         <label>단가 <input id="sellPrice" type="number" inputmode="decimal" min="0" step="any" value="${num(h.price)}"></label>
@@ -253,7 +261,16 @@ function toggleAllDetails(){
   visibleHoldKeys.forEach(k=>allOpen?expanded.delete(k):expanded.add(k));
   render();
 }
-let sellingKey=null;
+let sellingKey=null,editingKey=null;
+function saveHoldEdit(acct,name){
+  const h=db.holdings.find(x=>x.account===acct&&x.name===name);if(!h)return;
+  h.qty=num(document.getElementById('editQty').value);
+  h.avgPrice=num(document.getElementById('editAvg').value);
+  const t=document.getElementById('editTarget').value;
+  h.target=t===''? '' : num(t)/100;
+  h.divCycle=document.getElementById('editCycle').value;
+  editingKey=null;save();render();
+}
 // 매도 수량만 바꾸면 부분·전량 매도가 한 번에 처리된다: 보유수량 차감, 예수금 반영, 매매 기록 추가.
 // 전량이면 삭제하지 않고 보유수량 0인 과거 종목으로 남기고 목표비중을 비운다.
 function doSell(acct,name){
@@ -406,11 +423,14 @@ function openAdd(){
   if(tab==='div'){
     document.getElementById('addTitle').textContent='배당 기록 추가';
     body.innerHTML=`
-      <label class="fl">계좌</label><select id="aAcct">${acctOpts}</select>
+      <label class="fl">계좌</label><select id="aAcct" onchange="divAcctPick()">${acctOpts}</select>
       <label class="fl">날짜</label><input id="aDate" type="date" value="${today()}">
-      <label class="fl">종목명</label><input id="aName" type="text" placeholder="종목명">
-      <div class="grid2"><div><label class="fl">통화</label><select id="aCcy"><option>KRW</option><option>USD</option></select></div>
-      <div><label class="fl">금액</label><input id="aAmt" type="number" inputmode="decimal" placeholder="0"></div></div>
+      <label class="fl">종목명</label><input id="aName" type="text" list="aNames" placeholder="종목명" onchange="divNamePick()"><datalist id="aNames"></datalist>
+      <div class="grid2"><div><label class="fl">1주당 배당금</label><input id="aPer" type="number" inputmode="decimal" placeholder="0" oninput="divCalcPreview()"></div>
+      <div><label class="fl">수량</label><input id="aQty" type="number" inputmode="decimal" placeholder="0" oninput="divCalcPreview()"></div></div>
+      <div class="grid2"><div><label class="fl">통화</label><select id="aCcy" onchange="divCalcPreview()"><option>KRW</option><option>USD</option></select></div>
+      <div><label class="fl">금액 (자동계산, 수정 가능)</label><input id="aAmt" type="number" inputmode="decimal" placeholder="0"></div></div>
+      <p id="aDivNote" class="note"></p>
       <label class="check"><input id="aCash" type="checkbox" checked><span>예수금에 반영 (이미 잔액에 들어 있는 과거 배당이면 해제하세요)</span></label>
       <button class="btn primary" onclick="saveDiv()">저장</button>`;
   }else if(tab==='flow'){
@@ -448,6 +468,7 @@ function openAdd(){
     fillCash();
   }
   document.getElementById('addModal').classList.remove('hidden');
+  if(tab==='div')divAcctPick();
 }
 function closeAdd(){document.getElementById('addModal').classList.add('hidden')}
 function fillCash(){const a=db.accounts.find(x=>x.name===document.getElementById('aAcct').value);
@@ -455,6 +476,32 @@ function fillCash(){const a=db.accounts.find(x=>x.name===document.getElementById
 function saveCash(){const a=db.accounts.find(x=>x.name===document.getElementById('aAcct').value);if(!a)return;
   a.cashKrw=num(document.getElementById('aCashKrw').value);a.cashUsd=num(document.getElementById('aCashUsd').value);
   save();closeAdd();render()}
+function divTaxRate(acct){
+  if(acct==='KB 종합'||acct==='미래 해외')return 0.15;
+  if(['미래 종합','NH 종합','미래 JAY','미래 RUI','미래 YUI'].includes(acct))return 0.154;
+  return 0;
+}
+function divAcctPick(){
+  const acct=document.getElementById('aAcct').value;
+  const dl=document.getElementById('aNames');if(!dl)return;
+  dl.innerHTML=db.holdings.filter(h=>h.account===acct&&num(h.qty)>0).map(h=>`<option value="${esc(h.name)}">`).join('');
+  divNamePick();
+}
+function divNamePick(){
+  const acct=document.getElementById('aAcct').value,name=document.getElementById('aName').value.trim();
+  const h=db.holdings.find(x=>x.account===acct&&x.name===name);
+  if(h){document.getElementById('aQty').value=num(h.qty);
+    document.getElementById('aCcy').value=h.currency==='USD'?'USD':'KRW';}
+  divCalcPreview();
+}
+function divCalcPreview(){
+  const per=num(document.getElementById('aPer').value),qty=num(document.getElementById('aQty').value);
+  const acct=document.getElementById('aAcct').value,ccy=document.getElementById('aCcy').value;
+  const rate=divTaxRate(acct);
+  if(per&&qty){const amt=per*qty*(1-rate);
+    document.getElementById('aAmt').value=ccy==='USD'?Math.round(amt*100)/100:Math.round(amt);}
+  document.getElementById('aDivNote').textContent=rate?`과세 ${rate*100}% 차감 후 금액입니다.`:'비과세 계좌입니다.';
+}
 function saveDiv(){
   const name=document.getElementById('aName').value.trim(),amt=num(document.getElementById('aAmt').value);
   if(!name||!amt){alert('종목명과 금액을 입력해 주세요.');return}
