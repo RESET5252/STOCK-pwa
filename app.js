@@ -188,6 +188,10 @@ function saveMemo(acct,name){
   if(memo!==(h.memo||'')){h.memo=memo;save()}
   render();
 }
+function cycleBadge(acct,name){
+  const h=db.holdings.find(x=>x.account===acct&&x.name===name);
+  return h&&h.divCycle?` <span class="cycle-badge">${esc(h.divCycle)}</span>`:'';
+}
 function renderHold(c){
   const el=document.getElementById('viewHold');
   const past=showPast?c.pastHs:[];
@@ -214,7 +218,7 @@ function renderHold(c){
     const divSum=db.dividends.filter(d=>d.account===h.account&&d.name===h.name).reduce((sum,d)=>sum+num(d.krw),0);
     const divCount=db.dividends.filter(d=>d.account===h.account&&d.name===h.name).length;
     return `<div class="hrow${isPast?' past':''}" onclick="toggleDetail('${esc(key)}')">
-      <div class="hmain"><div class="hname">${esc(h.name)}${isPast?' <span class="past-badge">과거</span>':''}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</div>
+      <div class="hmain"><div class="hname">${esc(h.name)}${h.divCycle?` <span class="cycle-badge">${esc(h.divCycle)}</span>`:''}${isPast?' <span class="past-badge">과거</span>':''}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</div>
       <div class="hsub">${h._tradeOnly?`매매 기록만 있음 · 실현손익 ${toKrw(h._realized,h.currency)>0?'+':''}${fmt(toKrw(h._realized,h.currency))}원`:isPast?`보유 0주${num(h.avgPrice)?` · 평균단가 ${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}`:''}`:`${h.currency==='USD'?'$'+fmtPrice(num(h.price),'USD'):fmtPrice(num(h.price),h.currency)+'원'} · 평균단가 ${h.currency==='USD'?'$'+fmtPrice(num(h.avgPrice),'USD'):fmtPrice(num(h.avgPrice),h.currency)+'원'} · ${fmt(num(h.qty))}주`}</div></div>
       ${isPast?'':`<div class="hright"><div class="hret ${ret>0?'up':ret<0?'down':''}">${(ret>0?'+':'')+ret.toFixed(2)}%</div><div class="hpl">${h.currency==='USD'?((num(h.price)-num(h.avgPrice))*num(h.qty)>0?'+':'')+'$'+fmtPrice((num(h.price)-num(h.avgPrice))*num(h.qty),'USD'):((h._eval-h._buy>0?'+':'')+fmt(h._eval-h._buy)+'원')}</div></div>`}
     </div>${open?`<div class="hdetail${isPast?' past':''}">
@@ -304,7 +308,7 @@ function renderDiv(){
     <div class="year-chips">${years.map(y=>`<button class="chip ${y===divYear?'active':''}" onclick="setDivYear('${y}')">${y}년</button>`).join('')}</div>
     <p class="sec-title">${divYear}년 종목별 월 배당 (${usdView?'달러':'만원'})</p>
     <div class="tbl-wrap"><table class="div-table"><tr><th>종목</th><th>연간</th>${Array.from({length:12},(_,i)=>`<th class="${divYear===curY&&i===curM?'cur-month':''}">${i+1}월</th>`).join('')}</tr>
-    ${keys.map(k=>`<tr><td title="${esc(k)}">${esc(k)}</td><td class="cell-total">${divFmt(map[k].total)}</td>${map[k].months.map(cell).join('')}</tr>`).join('')}
+    ${keys.map(k=>`<tr><td title="${esc(k)}">${esc(k)}${cycleBadge(map[k].account,map[k].name)}</td><td class="cell-total">${divFmt(map[k].total)}</td>${map[k].months.map(cell).join('')}</tr>`).join('')}
     <tr class="total-row"><td>합계</td><td class="cell-total">${divFmt(tot)}</td>${totM.map(cell).join('')}</tr>
     </table></div></div>
     <div class="card"><p class="sec-title">최근 배당 기록</p>
@@ -600,10 +604,10 @@ function doGet(){
     if(last>=5){const vals=cfg.getRange(5,1,last-4,3).getValues();
       for(let i=0;i<vals.length;i++){const r=vals[i];if(!r[0])break;
         accounts.push({name:String(r[0]),cashKrw:Number(r[1])||0,cashUsd:Number(r[2])||0});}}}
-  const holdings=rows_('보유종목',13).filter(r=>r[0]&&r[2]).map(r=>({
+  const holdings=rows_('보유종목',14).filter(r=>r[0]&&r[2]).map(r=>({
     account:String(r[0]),order:r[1],name:String(r[2]),code:String(r[3]||''),market:String(r[4]||''),
     currency:String(r[5]||'KRW'),qty:Number(r[6])||0,avgPrice:Number(r[7])||0,
-    price:Number(r[10])||Number(r[9])||Number(r[8])||0,priceManual:r[9],target:r[11],memo:String(r[12]||'')}));
+    price:Number(r[10])||Number(r[9])||Number(r[8])||0,priceManual:r[9],target:r[11],memo:String(r[12]||''),divCycle:String(r[13]||'')}));
   const dividends=rows_('배당',9).filter(r=>r[0]&&r[1]).map(r=>({
     account:String(r[0]),date:fmtDate_(r[1]),name:String(r[2]||''),currency:String(r[3]||'KRW'),
     amount:Number(r[4])||0,krw:Number(r[7])||Number(r[6])||Number(r[5])||0,krwManual:r[6],memo:String(r[8]||'')}));
@@ -639,8 +643,8 @@ function writeRows_(name,startRow,colRanges,rows){
 function doPost(e){
   const d=JSON.parse(e.postData.contents);
   // 보유종목: 입력 열만 (현재가 자동/최종 수식 열 보존)
-  writeRows_('보유종목',3,[[1,8,0],[10,1,8],[12,2,9]],
-    (d.holdings||[]).map(h=>[h.account,h.order||'',h.name,h.code||'',h.market||'',h.currency||'KRW',h.qty||0,h.avgPrice||0,h.priceManual||'',h.target==null?'':h.target,h.memo||'']));
+  writeRows_('보유종목',3,[[1,8,0],[10,1,8],[12,3,9]],
+    (d.holdings||[]).map(h=>[h.account,h.order||'',h.name,h.code||'',h.market||'',h.currency||'KRW',h.qty||0,h.avgPrice||0,h.priceManual||'',h.target==null?'':h.target,h.memo||'',h.divCycle||'']));
   // 배당: 환산 자동/최종 수식 열 보존
   writeRows_('배당',3,[[1,5,0],[7,1,5],[9,1,6]],
     (d.dividends||[]).map(x=>[x.account,x.date,x.name,x.currency||'KRW',x.amount||0,x.krwManual||'',x.memo||'']));
