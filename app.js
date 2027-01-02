@@ -190,7 +190,8 @@ function saveMemo(acct,name){
 }
 function cycleBadge(acct,name){
   const h=db.holdings.find(x=>x.account===acct&&x.name===name);
-  return h&&h.divCycle?`<span class="cycle-badge cyc-${esc(h.divCycle)}">${esc(h.divCycle)}</span> `:'';
+  const cyc=(h&&h.divCycle)||(String(name).includes('매도 종목')?'기타':'');
+  return cyc?`<span class="cycle-badge cyc-${esc(cyc)}">${esc(cyc)}</span> `:'';
 }
 function renderHold(c){
   const el=document.getElementById('viewHold');
