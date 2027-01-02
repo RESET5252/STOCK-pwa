@@ -229,10 +229,10 @@ function renderHold(c){
       ${divCount?`<div style="margin-top:6px"><button class="mini-btn" onclick="event.stopPropagation();goDividend('${esc(h.account)}','${esc(h.name)}')">배당 기록 보기</button></div>`:''}`
       :`<div class="detail-line">매수금액 <b>${won(h._buy)}</b> · 평가금액 <b>${won(h._eval)}</b></div>
       <div class="memo-row">${memoHtml(h,key)}<button class="mini-btn" onclick="event.stopPropagation();editingKey=editingKey==='${esc(key)}'?null:'${esc(key)}';render()">수정</button><button class="mini-btn danger sell-btn" onclick="event.stopPropagation();sellingKey=sellingKey==='${esc(key)}'?null:'${esc(key)}';render()">매도</button></div>
-      ${editingKey===key?`<div class="sell-form" onclick="event.stopPropagation()">
+      ${editingKey===key?`<div class="sell-form edit-form" onclick="event.stopPropagation()">
         <label>보유수량 <input id="editQty" type="number" inputmode="decimal" step="any" value="${num(h.qty)}"></label>
         <label>평균단가 <input id="editAvg" type="number" inputmode="decimal" step="any" value="${num(h.avgPrice)}"></label>
-        <label>목표비중 % <input id="editTarget" type="number" inputmode="decimal" step="any" value="${h.target===''||h.target==null?'':Math.round(num(h.target)*1000)/10}"></label>
+        <label>목표비중 <span class="pct-wrap"><input id="editTarget" type="number" inputmode="decimal" step="any" value="${h.target===''||h.target==null?'':Math.round(num(h.target)*1000)/10}"><span class="pct-sign">%</span></span></label>
         <label>배당주기 <select id="editCycle">${['','월초','월중','월말','분기','반기','연간','기타','없음'].map(c=>`<option ${c===(h.divCycle||'')?'selected':''} value="${c}">${c||'미입력'}</option>`).join('')}</select></label>
         <button class="mini-btn" onclick="saveHoldEdit('${esc(h.account)}','${esc(h.name)}')">저장</button>
         <button class="mini-btn" onclick="editingKey=null;render()">취소</button>
