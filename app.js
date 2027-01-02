@@ -356,7 +356,7 @@ function renderFlow(){
   el.innerHTML=`<div class="card"><p class="sec-title">연도별 월 입출금 (만원)</p>
     <div class="tbl-wrap"><table class="flow-table"><tr><th>연도</th><th>순입금</th><th>누적</th>${Array.from({length:12},(_,i)=>`<th class="${i===curM?'cur-month':''}">${i+1}월</th>`).join('')}</tr>
     ${ys.map(y=>{const d=years[y].dep.reduce((a,b)=>a+b,0),w=years[y].wd.reduce((a,b)=>a+b,0);
-      return `<tr class="${y===curY?'current-year':''}"><td>${y}</td><td class="cell-total">${manFmt(d-w)}</td><td class="cell-cum">${manFmt(cumByYear[y])}</td>${years[y].dep.map((v,i)=>{const wd=years[y].wd[i];return `<td class="${v||wd?'cell-on':'cell-empty'}${y===curY&&i===curM?' cur-month':''}">${v?manFmt(v):wd?'':'-'}${wd?`${v?'<br>':''}<span class="down">-${manFmt(wd)}</span>`:''}</td>`}).join('')}</tr>`}).join('')}
+      return `<tr class="${y===curY?'current-year':''}"><td>${y}</td><td class="cell-total">${manFmt(d-w)}</td><td class="cell-cum">${manFmt(cumByYear[y])}</td>${years[y].dep.map((v,i)=>{const net=v-years[y].wd[i];return `<td class="${net?'cell-on':'cell-empty'}${y===curY&&i===curM?' cur-month':''}">${net?manFmt(net):'-'}</td>`}).join('')}</tr>`}).join('')}
     </table></div><p class="note tbl-note">입금은 위 숫자, 출금은 아래 파란 숫자예요.</p></div>
     <div class="card"><p class="sec-title">전체 내역</p>
     ${rows.map(f=>`<div class="list-row"><div class="list-main">${account==='전체'?`<div>${esc(f.account)}</div><div class="list-sub">${esc(normDate(f.date))}</div>`:`<div>${esc(normDate(f.date))}</div>`}${f.memo?`<div class="flow-memo">${esc(f.memo)}</div>`:''}</div>
@@ -365,6 +365,10 @@ function renderFlow(){
     </div>`;
 }
 
+// 메모 속 원화 금액의 소수점은 표시할 때만 반올림해 없앤다(원본 메모는 그대로).
+function memoNoDecimal(s){
+  return String(s||'').replace(/([+-]?[\d,]+\.\d+)(원)/g,(m,n,w)=>(n[0]==='+'?'+':'')+fmt(parseFloat(n.replace(/,/g,'')))+w);
+}
 function renderTrade(){
   const el=document.getElementById('viewTrade');
   const rows=db.trades.map((t,i)=>({...t,_idx:i})).filter(t=>inAcct(t.account)).sort((a,b)=>normDate(b.date).localeCompare(normDate(a.date)));
@@ -379,7 +383,7 @@ function renderTrade(){
       return `<div class="list-row"><div>${esc(n)}${account==='전체'?`<div class="list-sub">${esc(a)}</div>`:''}</div><div class="amount ${v>0?'up':v<0?'down':''}">${v>0?'+':''}${fmt(v)}원</div></div>`}).join('')}</div>`:''}
     <div class="card"><p class="sec-title">매매 내역</p>
     ${rows.slice(0,100).map(t=>`<div class="list-row"><div><div>${esc(t.name)}${account==='전체'?` <span class="list-sub">${esc(t.account)}</span>`:''}</div>
-      <div class="list-sub">${esc(normDate(t.date))} · <span class="trade-badge ${t.type==='매도'?'sell':'buy'}">${esc(t.type)}</span> ${fmt(num(t.qty))}주 × ${fmtPrice(num(t.price),t.currency)}${t.currency==='USD'?'$':'원'}${t.memo?` · ${esc(t.memo)}`:''}</div></div>
+      <div class="list-sub">${esc(normDate(t.date))} · <span class="trade-badge ${t.type==='매도'?'sell':'buy'}">${esc(t.type)}</span> ${fmt(num(t.qty))}주 × ${fmtPrice(num(t.price),t.currency)}${t.currency==='USD'?'$':'원'}${t.memo?` · ${esc(memoNoDecimal(t.memo))}`:''}</div></div>
       <div class="amount">${fmt(toKrw(num(t.qty)*num(t.price),t.currency))}원<div>${deleteBtn('trade',t._idx)}</div></div></div>`).join('')}
     ${rows.length>100?`<p class="note">최근 100건만 표시합니다. 전체 ${rows.length}건</p>`:''}</div>`;
 }
