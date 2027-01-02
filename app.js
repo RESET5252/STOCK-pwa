@@ -190,7 +190,7 @@ function saveMemo(acct,name){
 }
 function cycleBadge(acct,name){
   const h=db.holdings.find(x=>x.account===acct&&x.name===name);
-  return h&&h.divCycle?`<span class="cycle-badge">${esc(h.divCycle)}</span> `:'';
+  return h&&h.divCycle?`<span class="cycle-badge cyc-${esc(h.divCycle)}">${esc(h.divCycle)}</span> `:'';
 }
 function renderHold(c){
   const el=document.getElementById('viewHold');
@@ -218,7 +218,7 @@ function renderHold(c){
     const divSum=db.dividends.filter(d=>d.account===h.account&&d.name===h.name).reduce((sum,d)=>sum+num(d.krw),0);
     const divCount=db.dividends.filter(d=>d.account===h.account&&d.name===h.name).length;
     return `<div class="hrow${isPast?' past':''}" onclick="toggleDetail('${esc(key)}')">
-      <div class="hmain"><div class="hname">${h.divCycle?`<span class="cycle-badge">${esc(h.divCycle)}</span> `:''}${esc(h.name)}${isPast?' <span class="past-badge">과거</span>':''}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</div>
+      <div class="hmain"><div class="hname">${h.divCycle?`<span class="cycle-badge cyc-${esc(h.divCycle)}">${esc(h.divCycle)}</span> `:''}${esc(h.name)}${isPast?' <span class="past-badge">과거</span>':''}${account==='전체'?` <span class="list-sub">${esc(h.account)}</span>`:''}</div>
       <div class="hsub">${h._tradeOnly?`매매 기록만 있음 · 실현손익 ${toKrw(h._realized,h.currency)>0?'+':''}${fmt(toKrw(h._realized,h.currency))}원`:isPast?`보유 0주${num(h.avgPrice)?` · 평균단가 ${fmtPrice(num(h.avgPrice),h.currency)}${h.currency==='USD'?'$':'원'}`:''}`:`${h.currency==='USD'?'$'+fmtPrice(num(h.price),'USD'):fmtPrice(num(h.price),h.currency)+'원'} · 평균단가 ${h.currency==='USD'?'$'+fmtPrice(num(h.avgPrice),'USD'):fmtPrice(num(h.avgPrice),h.currency)+'원'} · ${fmt(num(h.qty))}주`}</div></div>
       ${isPast?'':`<div class="hright"><div class="hret ${ret>0?'up':ret<0?'down':''}">${(ret>0?'+':'')+ret.toFixed(2)}%</div><div class="hpl">${h.currency==='USD'?((num(h.price)-num(h.avgPrice))*num(h.qty)>0?'+':'')+'$'+fmtPrice((num(h.price)-num(h.avgPrice))*num(h.qty),'USD'):((h._eval-h._buy>0?'+':'')+fmt(h._eval-h._buy)+'원')}</div></div>`}
     </div>${open?`<div class="hdetail${isPast?' past':''}">

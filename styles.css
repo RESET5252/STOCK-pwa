@@ -148,3 +148,15 @@ input:focus,select:focus{outline:2px solid var(--accent)}
 .trade-badge.sell{background:#fee2e2;color:#b91c1c}
 html.dark .trade-badge.buy{background:#172554;color:#93c5fd}
 html.dark .trade-badge.sell{background:#450a0a;color:#fca5a5}
+
+.cyc-월초{background:#dbeafe;color:#1d4ed8}
+.cyc-월말{background:#ccfbf1;color:#0f766e}
+.cyc-분기{background:#ffedd5;color:#c2410c}
+.cyc-반기{background:#ede9fe;color:#6d28d9}
+.cyc-연간,.cyc-없음{background:transparent;color:var(--muted);border:1px solid var(--border)}
+@media(prefers-color-scheme:dark){
+.cyc-월초{background:#1e3a8a;color:#bfdbfe}
+.cyc-월말{background:#134e4a;color:#99f6e4}
+.cyc-분기{background:#7c2d12;color:#fed7aa}
+.cyc-반기{background:#4c1d95;color:#ddd6fe}
+}
