@@ -233,7 +233,7 @@ function renderHold(c){
         <label>보유수량 <input id="editQty" type="number" inputmode="decimal" step="any" value="${num(h.qty)}"></label>
         <label>평균단가 <input id="editAvg" type="number" inputmode="decimal" step="any" value="${num(h.avgPrice)}"></label>
         <label>목표비중 % <input id="editTarget" type="number" inputmode="decimal" step="any" value="${h.target===''||h.target==null?'':Math.round(num(h.target)*1000)/10}"></label>
-        <label>배당주기 <select id="editCycle">${['','월초','월중','월말','분기','반기','연간','없음'].map(c=>`<option ${c===(h.divCycle||'')?'selected':''} value="${c}">${c||'미입력'}</option>`).join('')}</select></label>
+        <label>배당주기 <select id="editCycle">${['','월초','월중','월말','분기','반기','연간','기타','없음'].map(c=>`<option ${c===(h.divCycle||'')?'selected':''} value="${c}">${c||'미입력'}</option>`).join('')}</select></label>
         <button class="mini-btn" onclick="saveHoldEdit('${esc(h.account)}','${esc(h.name)}')">저장</button>
         <button class="mini-btn" onclick="editingKey=null;render()">취소</button>
       </div>`:''}

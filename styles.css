@@ -68,7 +68,8 @@ details.recon .wpct{width:auto}
 .sell-btn{flex-shrink:0;margin-left:auto;color:var(--muted);opacity:.75}
 .sell-btn[data-armed="1"]{color:var(--up);border-color:var(--up);opacity:1}
 .sell-form{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;font-size:11px;color:var(--muted)}
-.sell-form input{width:74px;box-sizing:border-box;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);padding:5px 6px;font-size:12px;font-variant-numeric:tabular-nums}
+.sell-form select{width:74px;height:29px;box-sizing:border-box;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);padding:4px 6px;font-size:12px}
+.sell-form input{width:74px;height:29px;box-sizing:border-box;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);padding:5px 6px;font-size:12px;font-variant-numeric:tabular-nums}
 .sell-note{flex-basis:100%}
 .vbar{position:relative;width:9px;height:38px;background:var(--bar-track);border-radius:4px;flex-shrink:0}
 .vfill{position:absolute;left:0;right:0;bottom:0;background:var(--accent);border-radius:4px}
